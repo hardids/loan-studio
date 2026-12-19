@@ -7,6 +7,7 @@ import {
   FirstPurchase,
 } from "./CreditDetails";
 import { zoneChecked, zoneSource, zones } from "./address";
+import { codeSource } from "./policyRules";
 import { lastCheck } from "./policyRules";
 import { House, Scale, Layers } from "lucide-react";
 import { Field } from "./Inputs";
@@ -329,8 +330,9 @@ export function Housing({
         <details className="panel homeSources">
           <summary>계산 범위와 공식 근거</summary>
           <p>
-            {zoneChecked}에 확인한 국토부 지정 목록과 대조합니다. 지정·해제 후
-            경과규정은 계약일·신청일에 따라 달라질 수 있습니다.
+            {zoneChecked}에 확인한 행정안전부 법정동코드와 국토부 지정 목록을
+            대조합니다. 지정·해제 후 경과규정은 계약일·신청일에 따라 달라질 수
+            있습니다.
           </p>
           <p>
             투기과열지구 ·{" "}
@@ -394,6 +396,9 @@ export function Housing({
               금융위 · 스트레스 DSR 지역별·금리 유형별 적용 비율 (표 1·2)
             </a>
             <CreditSources />
+            <a href={codeSource} target="_blank" rel="noreferrer">
+              행정안전부 · 법정동코드
+            </a>
             <a href={zoneSource} target="_blank" rel="noreferrer">
               국토부 · 전체 지정 지역 목록
             </a>

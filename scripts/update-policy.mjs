@@ -3,10 +3,12 @@ import { isDeepStrictEqual } from "node:util";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { readCredit } from "./credit.mjs";
+import { readLegalCodes, validateCodes, codeChanges } from "./legal-codes.mjs";
 import { compareRules, snapshot } from "../src/policyHistory.ts";
 import { guidancePage, supervisors, lawPdf } from "../src/creditSources.ts";
 import {
   zoneSource,
+  codeSource,
   bankSource,
   fscSource,
   koreaDate,
@@ -21,15 +23,19 @@ import {
 } from "./disclosures.mjs";
 
 const file = fileURLToPath(new URL("../src/policy.json", import.meta.url));
+const registryFile = fileURLToPath(
+  new URL("../data/legal-codes.json", import.meta.url),
+);
 const search =
   "https://www.fsc.go.kr/no010101?srchKey=cn&srchText=" +
   encodeURIComponent("스트레스 DSR");
 
-export async function download(url, { form, pdf = false } = {}) {
+export async function download(url, { form, pdf = false, zip = false } = {}) {
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(url, {
         ...(form && { method: "POST", body: new URLSearchParams(form) }),
+        ...(zip && { headers: { Referer: codeSource } }),
         signal: AbortSignal.timeout(20000),
         redirect: "error",
       });
@@ -43,6 +49,11 @@ export async function download(url, { form, pdf = false } = {}) {
       }
       if (length < (form ? 40 : 2000)) throw new Error("공시 본문 없음");
       const bytes = Buffer.concat(parts);
+      if (zip) {
+        if (bytes.readUInt32LE(0) !== 0x04034b50)
+          throw new Error("ZIP 본문 없음");
+        return bytes;
+      }
       if (pdf) {
         if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-")))
           throw new Error("PDF 본문 없음");
@@ -132,6 +143,12 @@ function creditSummary(data) {
   ].join("\n  - ");
 }
 
+export async function readDirectory(get, registry) {
+  const codes = await readLegalCodes(get, registry.codes);
+  const directory = validateCodes(codes, registry.codes);
+  return { codes, directory, changes: codeChanges(registry.codes, codes) };
+}
+
 export async function checkPolicy(
   previous,
   {
@@ -139,6 +156,8 @@ export async function checkPolicy(
     now = Date.now(),
     record = false,
     creditReader = readCredit,
+    directoryReader = readDirectory,
+    registry,
   } = {},
 ) {
   const today = koreaDate(now);
@@ -146,11 +165,30 @@ export async function checkPolicy(
   const notes = ["## 공시 대조 결과 · " + today + " (한국 시간)"];
   const errors = [];
   const failedSections = [];
-  const [zones, stress, credit] = await Promise.allSettled([
+  registry ??= JSON.parse(await readFile(registryFile, "utf8"));
+  let nextRegistry = registry;
+  const catalogue = directoryReader(get, registry);
+  const [legal, zones, stress, credit] = await Promise.allSettled([
+    catalogue,
     (async () => {
-      const parsed = parseZones(await get(zoneSource));
+      const html = await get(zoneSource);
+      const data = await catalogue.catch(() => null);
+      if (!data) return "행정구역 검증 실패로 국토부 지정 목록도 기존 값 유지";
+      const parsed = parseZones(html, data.directory);
       const { added, removed } = validateZoneChange(previous.zones, parsed);
-      next.zones = verified(previous.zones, parsed, now, record);
+      next.zones = verified(
+        previous.zones,
+        parsed,
+        now,
+        record || data.changes.length > 0,
+      );
+      if (data.changes.length) {
+        const entry = { at: next.zones.checkedAt, changes: data.changes };
+        nextRegistry = {
+          entries: [entry, ...registry.entries],
+          codes: data.codes,
+        };
+      }
       return (
         "[국토부](" +
         zoneSource +
@@ -197,13 +235,36 @@ export async function checkPolicy(
       return creditSummary(data);
     })(),
   ]);
+  let directoryStatus = legal;
+  if (legal.status === "fulfilled") {
+    const { codes, changes } = legal.value;
+    notes.push(
+      "- [행정안전부 법정동코드](" +
+        codeSource +
+        ") 현행 " +
+        Object.keys(codes).length +
+        "개 · 직전 대비 " +
+        changes.length +
+        "건",
+    );
+    if (changes.length && zones.status === "rejected") {
+      directoryStatus = {
+        status: "rejected",
+        reason: new Error(
+          "국토부 지정 목록과 대조하지 못해 행정구역 변경 보류",
+        ),
+      };
+    }
+  }
   for (const [key, name, result] of [
+    ["districts", "행정안전부 법정동코드", directoryStatus],
     ["zones", "규제지역", zones],
     ["stress", "스트레스 DSR", stress],
     ["credit", "주택구입 대출 기준", credit],
   ]) {
-    if (result.status === "fulfilled") notes.push("- " + result.value);
-    else {
+    if (result.status === "fulfilled") {
+      if (key !== "districts") notes.push("- " + result.value);
+    } else {
       failedSections.push(key);
       const reason = (result.reason?.message || "검증 실패")
         .replace(/[^\p{L}\p{N} .·()\-]/gu, "")
@@ -243,11 +304,17 @@ export async function checkPolicy(
       ),
     );
   }
-  const changed = !isDeepStrictEqual(previous, next);
-  if (!changes.length)
+  const changed =
+    nextRegistry !== registry || !isDeepStrictEqual(previous, next);
+  if (nextRegistry !== registry)
+    notes.push(
+      "행정구역 변경 반영 · " + nextRegistry.entries[0].changes.length + "건",
+    );
+  else if (!changes.length)
     notes.push(changed ? "확인 시각 또는 출처만 갱신" : "데이터 변경 없음");
   return {
     next,
+    nextRegistry,
     changed,
     changes,
     errors,
@@ -259,12 +326,22 @@ export async function checkPolicy(
 async function main() {
   const write = process.argv.includes("--write");
   const previous = JSON.parse(await readFile(file, "utf8"));
+  const registry = JSON.parse(await readFile(registryFile, "utf8"));
   const result = await checkPolicy(previous, {
+    registry,
     record: process.argv.includes("--record"),
   });
   const { next, changed, errors, summary } = result;
   console.log(summary);
   if (write && changed) {
+    if (result.nextRegistry !== registry) {
+      await writeFile(
+        registryFile + ".tmp",
+        JSON.stringify(result.nextRegistry, null, 2) + "\n",
+        "utf8",
+      );
+      await rename(registryFile + ".tmp", registryFile);
+    }
     await writeFile(
       file + ".tmp",
       JSON.stringify(next, null, 2) + "\n",
@@ -279,6 +356,8 @@ async function main() {
       process.env.GITHUB_OUTPUT,
       "changed=" +
         changed +
+        "\ndistricts_changed=" +
+        (result.nextRegistry !== registry) +
         "\nreview=" +
         Boolean(errors.length) +
         "\nsections=" +

@@ -132,7 +132,7 @@ export function compareRules(before: Rules, after: Rules) {
   function add(group: string, label: string, a: number, b: number, unit = "%") {
     if (a !== b) changes.push(numericChange(group, label, a, b, unit));
   }
-  const previous = districtDesignations(before.zones);
+  const previous = districtDesignations(before.zones, after.zones.directory);
   const current = districtDesignations(after.zones);
   const keys = new Set([...previous.keys(), ...current.keys()]);
   for (const key of [...keys].sort()) {

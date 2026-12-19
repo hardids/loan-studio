@@ -15,16 +15,23 @@ import {
 import {
   parseBank,
   parseRelease,
-  parseZones,
+  parseZones as readZones,
   releaseIds,
   validateZoneChange,
 } from "../scripts/disclosures.mjs";
 import { checkPolicy as sync } from "../scripts/update-policy.mjs";
+import { codeChanges } from "../scripts/legal-codes.mjs";
 
+const parseZones = (html: string) => readZones(html, notice.zones.directory);
 // This suite supplies archived zone and stress notices. The supervisor PDFs
 // and their independent failure path are covered in credit.test.ts.
 const checkPolicy = (previous: typeof notice, options: object) =>
   sync(previous, {
+    directoryReader: async () => ({
+      directory: previous.zones.directory,
+      codes: previous.zones.directory,
+      changes: [],
+    }),
     ...options,
     creditReader: async () => {
       const { checkedAt, ...data } = previous.credit;
@@ -115,6 +122,97 @@ function sources(overrides: Record<string, string> = {}) {
     return pages[url];
   };
 }
+test("a new district must agree with MOLIT, replaces the live directory and leaves past snapshots unchanged", async () => {
+  const original = notice.zones.directory;
+  const directory = { ...original, "1199900000": "서울특별시 새구" };
+  const registry = { entries: [], codes: original };
+  const directoryReader = async () => ({
+    codes: directory,
+    directory,
+    changes: codeChanges(original, directory),
+  });
+  const blocked = await checkPolicy(notice, {
+    now,
+    registry,
+    directoryReader,
+    get: sources(),
+  });
+  assert.deepEqual(blocked.failedSections, ["districts", "zones"]);
+  assert.deepEqual(blocked.next.zones, notice.zones);
+  assert.deepEqual(blocked.nextRegistry, registry);
+  const get = sources({ [zoneSource]: region.replace("25개", "26개") });
+  const accepted = await checkPolicy(notice, {
+    now,
+    registry,
+    directoryReader,
+    get,
+  });
+  assert.deepEqual(accepted.errors, []);
+  assert.ok(accepted.changed);
+  assert.deepEqual(accepted.changes, []);
+  assert.equal(accepted.nextRegistry.entries.length, 1);
+  assert.equal(accepted.nextRegistry.entries[0].changes[0].kind, "신설");
+  const address = { sido: "서울", sigungu: "새구", address: "서울 새구" };
+  assert.equal(resolveArea(address, notice.zones), null);
+  assert.equal(resolveArea(address, accepted.next.zones), "hot");
+  const repeated = await checkPolicy(accepted.next, {
+    now: now + 1000,
+    registry: accepted.nextRegistry,
+    get,
+    directoryReader: async () => ({ directory, codes: directory, changes: [] }),
+  });
+  assert.equal(repeated.changed, false);
+  assert.equal(repeated.nextRegistry.entries.length, 1);
+});
+test("stable code renames are resolved against the correct directory without a spurious regulation change", async () => {
+  const old = notice.zones.directory;
+  const code = Object.keys(old).find(
+    (key) => old[key as keyof typeof old] === "경기도 구리시",
+  )!;
+  const directory = { ...old, [code]: "경기도 가람시" };
+  const changed = await checkPolicy(notice, {
+    now,
+    registry: { codes: old, entries: [] },
+    directoryReader: async () => ({
+      directory,
+      codes: directory,
+      changes: codeChanges(old, directory),
+    }),
+    get: sources({ [zoneSource]: region.replace("구리시", "가람시") }),
+  });
+  assert.deepEqual(changed.failedSections, []);
+  assert.equal(changed.changes.length, 0);
+  assert.equal(changed.nextRegistry.entries[0].changes[0].kind, "명칭 변경");
+  assert.equal(
+    resolveArea(
+      { sido: "경기", sigungu: "가람시", address: "테스트" },
+      changed.next.zones,
+    ),
+    "hot",
+  );
+  assert.equal(
+    resolveArea(
+      { sido: "경기", sigungu: "구리시", address: "테스트" },
+      changed.next.zones,
+    ),
+    null,
+  );
+});
+test("a failed directory check preserves geography and timestamps while unrelated updates still succeed", async () => {
+  const broken = await checkPolicy(notice, {
+    now,
+    record: true,
+    directoryReader: async () => {
+      throw new Error("법정동코드 압축 파일 손상");
+    },
+    get: sources({ [zoneSource]: region.replace("구리시", "남양주시") }),
+  });
+  assert.deepEqual(broken.failedSections, ["districts"]);
+  assert.deepEqual(broken.next.zones, notice.zones);
+  assert.deepEqual(broken.next.history, notice.history);
+  assert.notEqual(broken.next.stress.checkedAt, notice.stress.checkedAt);
+  assert.match(broken.summary, /법정동코드 압축 파일 손상/);
+});
 test("same live lists and rounded product rates produce no daily commit", async () => {
   const result = await checkPolicy(notice, { now, get: sources() });
   assert.deepEqual(result.errors, []);

@@ -75,31 +75,32 @@ test("each province expands to the distinct address units in the 2026-12-19 MOIS
   };
   for (const [sido, count] of Object.entries(counts)) {
     const province = provinceOf(sido)!;
-    const keys = districtKeys(province);
+    const directory = regions.directory;
+    const keys = districtKeys(province, directory);
     assert.equal(keys.length, count, sido);
     assert.equal(new Set(keys).size, count, sido);
     for (const key of keys) {
       const sigungu = key.slice(province.length).trim();
       const address = { address: key, sido, sigungu };
       assert.equal(
-        resolveArea(address, { hot: [province], regulated: [key] }),
+        resolveArea(address, { hot: [province], regulated: [key], directory }),
         "hot",
         key,
       );
       assert.equal(
-        resolveArea(address, { hot: [], regulated: [key] }),
+        resolveArea(address, { hot: [], regulated: [key], directory }),
         "regulated",
         key,
       );
     }
   }
   assert.deepEqual(
-    districtKeys("광주 광산구"),
-    districtKeys("전남광주 광산구"),
+    districtKeys("광주 광산구", regions.directory),
+    districtKeys("전남광주 광산구", regions.directory),
   );
   assert.deepEqual(
-    districtKeys("전남 여수시"),
-    districtKeys("전남광주 여수시"),
+    districtKeys("전남 여수시", regions.directory),
+    districtKeys("전남광주 여수시", regions.directory),
   );
 });
 test("default area, unresolved address and first purchase price ceiling", () => {

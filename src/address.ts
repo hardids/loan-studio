@@ -1,10 +1,14 @@
 import type { Mortgage } from "./mortgage";
 import policy from "./policy.json" with { type: "json" };
-import { lastCheck, provinceOf } from "./policyRules.ts";
-import { districtDesignations, districtKeys } from "./districts.ts";
+import { lastCheck } from "./policyRules.ts";
+import {
+  districtDesignations,
+  districtKeys,
+  districtProvince,
+  type Designations,
+} from "./districts.ts";
 export { zoneSource } from "./policyRules.ts";
-export const zones: { checkedAt: string; hot: string[]; regulated: string[] } =
-  policy.zones;
+export const zones: Designations & { checkedAt: string } = policy.zones;
 export const zoneChecked = lastCheck(zones.checkedAt);
 export type PostcodeAddress = {
   address: string;
@@ -20,16 +24,16 @@ export type HousingAddress = {
 
 export function resolveArea(
   data: PostcodeAddress,
-  list: Pick<typeof zones, "hot" | "regulated"> = zones,
+  list: Designations = zones,
 ): Mortgage["area"] | null {
-  const province = provinceOf(data.sido?.trim());
+  const province = districtProvince(data.sido?.trim(), list.directory);
   if (!data.address?.trim() || !province) return null;
   const district = (data.sigungu ?? "")
     .trim()
     .replace(/특례시/g, "시")
     .replace(/\s+/g, " ");
   const key = [province, district].filter(Boolean).join(" ");
-  const keys = districtKeys(key);
+  const keys = districtKeys(key, list.directory);
   if (keys.length !== 1) return null;
   const designation = districtDesignations(list).get(keys[0]);
   if (designation) return designation;

@@ -40,6 +40,9 @@ test("배포할 공시 데이터로 규제지역과 금리 유형별 심사금�
   }
   await page.getByText("계산 범위와 공식 근거", { exact: true }).click();
   const panel = page.locator(".homeSources");
+  await expect(
+    panel.locator('a[href="https://www.code.go.kr/stdcode/regCodeL.do"]'),
+  ).toContainText("법정동코드");
   await expect(panel).toContainText(stress.from + " ~ " + stress.through);
   await expect(panel).toContainText(asDate(stress.checkedAt));
   await expect(panel.locator('a[href$="/' + stress.fscId + '"]')).toHaveCount(

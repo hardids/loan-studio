@@ -272,8 +272,13 @@ test("credit commits independently, failed retrieval never refreshes the affecte
   const failed = await checkPolicy(history, { get, now, record: true });
   assert.deepEqual(failed.next, history);
   assert.equal(failed.changed, false);
-  assert.equal(failed.errors.length, 3);
-  assert.deepEqual(failed.failedSections, ["zones", "stress", "credit"]);
+  assert.equal(failed.errors.length, 4);
+  assert.deepEqual(failed.failedSections, [
+    "districts",
+    "zones",
+    "stress",
+    "credit",
+  ]);
   assert.deepEqual(failed.next.history, history.history);
   const changed = await checkPolicy(history, {
     get,
@@ -281,8 +286,8 @@ test("credit commits independently, failed retrieval never refreshes the affecte
     creditReader: async () => proposed(),
   });
   assert.ok(changed.changed);
-  assert.equal(changed.errors.length, 2);
-  assert.deepEqual(changed.failedSections, ["zones", "stress"]);
+  assert.equal(changed.errors.length, 3);
+  assert.deepEqual(changed.failedSections, ["districts", "zones", "stress"]);
   assert.equal(changed.next.history.entries.length, 1);
   assert.deepEqual(
     changed.next.history.entries[0].after.stress,

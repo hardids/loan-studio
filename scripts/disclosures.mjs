@@ -1,7 +1,8 @@
 import { parse } from "parse5";
-import { premium, provinceOf } from "../src/policyRules.ts";
+import { premium } from "../src/policyRules.ts";
 import {
   districtKeys,
+  districtProvince,
   districtDesignations,
   validProvinceCount,
 } from "../src/districts.ts";
@@ -16,14 +17,14 @@ import {
   rows,
   date,
 } from "./document.mjs";
-function parseDistricts(text) {
+function parseDistricts(text, directory) {
   const parts = text
     .trim()
     .replace(/\s+/g, " ")
     .match(
       /^\(([가-힣]+)\)\s*(.+?)\s*\((\d+)개\s*(?:자치구|지역|시군구|시·군·구|시|구)\)$/,
     );
-  const province = parts && provinceOf(parts[1]);
+  const province = parts && districtProvince(parts[1], directory);
   ensure(
     province && Number(parts[3]) > 0,
     "국토부 지역 표기 또는 지역 수 확인 필요",
@@ -31,7 +32,7 @@ function parseDistricts(text) {
   const [, , names, count] = parts;
   if (/^전\s*(?:지역|역)$/.test(names)) {
     ensure(
-      validProvinceCount(province, Number(count)),
+      validProvinceCount(province, Number(count), directory),
       "시도 전역 시군구 수 변경",
     );
     return [province];
@@ -47,7 +48,7 @@ function parseDistricts(text) {
       const district =
         index && city && /^[가-힣]+구$/.test(name) ? city + " " + name : name;
       ensure(
-        districtKeys(province + " " + district).length > 0,
+        districtKeys(province + " " + district, directory).length > 0,
         "시군구 미만 또는 미지원 행정구역",
       );
       result.push(province + " " + district);
@@ -57,7 +58,7 @@ function parseDistricts(text) {
   return result;
 }
 
-export function parseZones(html) {
+export function parseZones(html, directory) {
   const root = find(parse(html), "div").find(
     (node) => attr(node, "id") === "gyujeDiv",
   );
@@ -88,23 +89,24 @@ export function parseZones(html) {
         list.every((n) => n.tagName === "li"),
       "국토부 지정 유형 또는 형식 변경",
     );
-    for (const item of list) result[key].push(...parseDistricts(content(item)));
+    for (const item of list)
+      result[key].push(...parseDistricts(content(item), directory));
   }
   for (const values of Object.values(result)) {
-    validateDistricts(values);
+    validateDistricts(values, directory);
     values.sort();
   }
   // A district in both lists uses the stricter designation.
   result.regulated = result.regulated.filter(
     (item) => !result.hot.includes(item),
   );
-  return result;
+  return directory ? { ...result, directory } : result;
 }
 
-function validateDistricts(values) {
+function validateDistricts(values, directory) {
   const seen = new Set();
   for (const area of values) {
-    const keys = districtKeys(area);
+    const keys = districtKeys(area, directory);
     ensure(keys.length, "등록되지 않은 시군구 확인 필요");
     for (const key of keys) {
       ensure(!seen.has(key), "국토부 중복 지역");
@@ -115,8 +117,8 @@ function validateDistricts(values) {
 
 export function validateZoneChange(before, next) {
   for (const list of [before, next]) {
-    validateDistricts(list.hot);
-    validateDistricts(list.regulated);
+    validateDistricts(list.hot, list.directory);
+    validateDistricts(list.regulated, list.directory);
   }
   const a = districtDesignations(before);
   const b = districtDesignations(next);
@@ -136,9 +138,11 @@ export function validateZoneChange(before, next) {
     }),
   );
   for (const area of parents) {
-    const keys = districtKeys(area).filter((key) => a.has(key));
+    const keys = districtKeys(area, before.directory).filter((key) =>
+      a.has(key),
+    );
     const lost = keys.filter((key) => a.get(key) !== b.get(key)).length;
-    const full = keys.length === districtKeys(area).length;
+    const full = keys.length === districtKeys(area, before.directory).length;
     ensure(
       lost <= (full ? keys.length / 2 : Math.max(2, keys.length / 2)),
       "시도 또는 시군구 지정 누락 확인 필요",

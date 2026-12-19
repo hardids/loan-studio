@@ -1,3 +1,4 @@
+export const codeSource = "https://www.code.go.kr/stdcode/regCodeL.do";
 export const zoneSource =
   "https://rt.molit.go.kr/pt/gis/gis.do?mobileAt=&srhThingSecd=E";
 export const bankSource = "https://portal.kfb.or.kr/compare/stress_loan.php";

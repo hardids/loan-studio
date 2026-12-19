@@ -32,6 +32,7 @@ jobs:
       issues: read
     outputs:
       changed: ${{ steps.sync.outputs.changed }}
+      districts_changed: ${{ steps.sync.outputs.districts_changed }}
       review: ${{ steps.sync.outputs.review }}
       sections: ${{ steps.sync.outputs.sections }}
       publish: ${{ steps.pages.outcome == 'success' }}
@@ -44,7 +45,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Check MOLIT, FSC, KFB and five current supervisory regulations
+      - name: Check MOIS legal codes, MOLIT, FSC, KFB and five current supervisory regulations
         if: github.event_name != 'push'
         id: sync
         run: npm run policy:update -- --defer-review ${{ inputs.record_check && '--record' || '' }}
@@ -68,7 +69,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: policy
-          path: src/policy.json
+          path: |
+            src/policy.json
+            data/legal-codes.json
           if-no-files-found: error
           retention-days: 1
       - if: steps.test.outcome == 'success'
@@ -95,11 +98,12 @@ jobs:
       - name: Commit verified policy to main
         id: persist
         run: |
-          cp "$RUNNER_TEMP/verified/policy.json" src/policy.json
+          cp "$RUNNER_TEMP/verified/src/policy.json" src/policy.json
+          cp "$RUNNER_TEMP/verified/data/legal-codes.json" data/legal-codes.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- src/policy.json
-          git commit -m "Refresh verified housing disclosures" -- src/policy.json
+          git add -- src/policy.json data/legal-codes.json
+          git commit -m "Refresh verified housing disclosures and legal codes" -- src/policy.json data/legal-codes.json
           git push origin HEAD:main
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -152,6 +156,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FAILED_SECTIONS: ${{ needs.build.outputs.sections }}
+          DISTRICTS_CHANGED: ${{ needs.build.outputs.districts_changed }}
           BUILD: ${{ needs.build.result }}
           REVIEW: ${{ needs.review.result }}
           SAVE: ${{ needs.save.result }}
@@ -169,5 +174,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEPLOY: ${{ needs.deploy.result }}
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          DEPLOYED_SHA: ${{ needs.save.outputs.commit || github.sha }}
           TEST_NOTIFICATION: ${{ github.event_name == 'workflow_dispatch' && inputs.test_notification }}
         run: node scripts/change-issues.mjs

@@ -4,6 +4,8 @@ import reference from "./fixtures/2026h2.json" with { type: "json" };
 import { snapshot, type Revision } from "../src/policyHistory.ts";
 import {
   missingChanges,
+  missingDistricts,
+  syncDistricts,
   syncChanges,
   testNotification,
 } from "../scripts/change-issues.mjs";
@@ -141,6 +143,97 @@ test("fallback mention and deployment failure, unrelated issues and PRs are left
     ["closed", "open", "open"],
   );
   assert.equal(failureReasons({ ...env, REVIEW: "failure" }).length, 1);
+});
+test("directory failure mentions the owner, deduplicates, and closes only after recovery and deployment", async () => {
+  const { api, issues, requests } = mockGitHub();
+  const failed = {
+    ...env,
+    REVIEW: "failure",
+    FAILED_SECTIONS: "districts",
+    DEPLOY: "skipped",
+  };
+  await syncAlert(api, failed);
+  await syncAlert(api, { ...failed, GITHUB_RUN_ID: "101" });
+  assert.equal(issues.length, 1);
+  assert.match(issues[0].title, /법정동코드/);
+  assert.match(issues[0].body, /@owner/);
+  assert.match(issues[0].body, /행정안전부 법정동코드/);
+  assert.equal(requests.filter((r) => r.method === "POST").length, 1);
+  await syncAlert(api, {
+    ...env,
+    DISTRICTS_CHANGED: "true",
+    DEPLOY: "failure",
+  });
+  assert.match(issues[0].body, /법정동코드 변경 배포 미완료/);
+  assert.equal(issues[0].state, "open");
+  await syncAlert(api, env);
+  assert.equal(issues[0].state, "closed");
+});
+test("directory updates have independent markers, an assigned detailed issue, retry and no duplicates", async () => {
+  const { api, issues } = mockGitHub();
+  const at = revision().at;
+  const entries = [
+    {
+      at,
+      changes: [
+        {
+          kind: "명칭 변경",
+          before: ["1111000000", "서울특별시 종로구"],
+          after: ["1111000000", "서울특별시 가상구"],
+        },
+        {
+          kind: "신설",
+          before: null,
+          after: ["1111010100", "서울특별시 가상구 새동"],
+        },
+        {
+          kind: "폐지",
+          before: ["1111010200", "서울특별시 가상구 옛동"],
+          after: null,
+        },
+        {
+          kind: "코드 변경",
+          before: ["1111010300", "가상동"],
+          after: ["1111010400", "가상동"],
+        },
+      ],
+    },
+  ];
+  const policy = revision();
+  policy.after.credit.ltv.regulated++;
+  await syncChanges(api, env, [policy]);
+  assert.deepEqual(
+    await syncDistricts(api, { ...env, DEPLOY: "failure" }, entries),
+    [],
+  );
+  assert.equal((await missingDistricts(api, entries)).length, 1);
+  assert.deepEqual(await syncDistricts(api, env, entries), [2]);
+  assert.match(issues[1].title, /행정구역 변경.*4건/);
+  assert.match(
+    issues[1].body,
+    /신설 1건 · 폐지 1건 · 명칭 변경 1건 · 코드 변경 1건/,
+  );
+  assert.match(issues[1].body, /종로구.*1111000000.*가상구/);
+  assert.match(issues[1].body, /www.code.go.kr/);
+  assert.match(issues[1].body, /@owner/);
+  assert.equal(issues[1].assignees[0].login, "owner");
+  issues[1].state = "closed";
+  assert.deepEqual(await syncDistricts(api, env, entries), []);
+  assert.equal(issues.length, 2);
+});
+test("large administrative updates link to the complete deployed ledger and escape mentions", async () => {
+  const { api, issues } = mockGitHub();
+  const changes = Array.from({ length: 140 }, () => ({
+    kind: "신설",
+    before: null,
+    after: ["1100000000", "서울 | @unexpected"],
+  }));
+  await syncDistricts(api, { ...env, DEPLOYED_SHA: "abc123" }, [
+    { at: revision().at, changes },
+  ]);
+  assert.match(issues[0].body, /abc123\/data\/legal-codes.json/);
+  assert.doesNotMatch(issues[0].body, /@unexpected/);
+  assert.match(issues[0].body, /60건/);
 });
 test("a failed API response never counts as an empty list of alerts", async () => {
   const api = githubClient(

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 const marker = "<!-- loan-studio-policy-alert-v1 -->";
 const title = "[자동 갱신] 주택대출 기준 업데이트 실패";
 const sections = {
+  districts: "행정안전부 법정동코드",
   zones: "규제지역",
   stress: "스트레스 DSR",
   credit: "주택구입 비율·한도·우대 조건",
@@ -97,6 +98,8 @@ export function failureReasons(env) {
     reasons.push("기준 저장");
   if (env.DEPLOY === "failure" || env.DEPLOY === "cancelled")
     reasons.push("GitHub Pages 배포");
+  if (env.DISTRICTS_CHANGED === "true" && env.DEPLOY !== "success")
+    reasons.push("법정동코드 변경 배포 미완료");
   return reasons;
 }
 
@@ -119,9 +122,16 @@ export async function syncAlert(api, env) {
     current?.body.match(
       /\[최초 실패\]\(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+\)/,
     )?.[0] ?? "[최초 실패](" + url + ")";
+  const failedDirectory = reasons.some((reason) =>
+    reason.includes("법정동코드"),
+  );
+  const subject = failedDirectory
+    ? "[자동 갱신] 행정안전부 법정동코드 업데이트 실패"
+    : title;
   const body = [
     marker,
-    "주택대출 기준 자동 갱신 중 확인이 필요한 항목입니다.",
+    (failedDirectory ? "@" + env.GITHUB_REPOSITORY.split("/")[0] + " " : "") +
+      "대출 계산기 자동 갱신 중 확인이 필요한 항목입니다.",
     "",
     ...reasons.map((reason) => "- " + reason),
     "",
@@ -131,15 +141,26 @@ export async function syncAlert(api, env) {
     "다음 공시 확인과 배포가 모두 성공하면 이 이슈는 자동으로 닫힙니다.",
   ].join("\n");
   if (current) {
-    if (current.body !== body)
-      await api("PATCH", "/" + current.number, { body });
+    const newDirectoryFailure =
+      failedDirectory && !current.body.includes("법정동코드");
+    if (current.body !== body || current.title !== subject)
+      await api("PATCH", "/" + current.number, { title: subject, body });
+    if (newDirectoryFailure)
+      await api("POST", "/" + current.number + "/comments", {
+        body:
+          "@" +
+          env.GITHUB_REPOSITORY.split("/")[0] +
+          " 법정동코드 갱신도 보류됐습니다. [실행 기록](" +
+          url +
+          ")",
+      });
     return "기존 이슈 갱신 · #" + current.number;
   }
   const created = await createAssigned(
     api,
     env,
-    { title, body },
-    "자동 갱신 오류를 확인해 주세요.",
+    { title: subject, body },
+    failedDirectory ? undefined : "자동 갱신 오류를 확인해 주세요.",
   );
   return "오류 이슈 생성 · #" + created.number;
 }
