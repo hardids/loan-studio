@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">상환노트</string>
+    <string name="browser_missing">공시 원문을 열 수 있는 브라우저가 없습니다.</string>
+    <string name="webview_error">계산기를 열 수 없습니다. Android 시스템 WebView를 업데이트한 뒤 다시 실행해 주세요.</string>
+    <string name="retry">다시 열기</string>
+    <color name="brand">#166247</color>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/brand</item>
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

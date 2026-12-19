@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { ChevronDown, History } from "lucide-react";
-import policy from "./policy.json" with { type: "json" };
+import { policy } from "./policyData.ts";
 import type { Mortgage } from "./mortgage";
 import {
   compareRules,

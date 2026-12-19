@@ -2,6 +2,12 @@
 
 [계산기 열기](https://hardids.github.io/loan-studio/) · [공시 갱신과 배포 이력](https://github.com/hardids/loan-studio/actions/workflows/pages.yml)
 
+## 안드로이드 앱
+
+상환노트는 웹과 같은 계산기와 공시 데이터를 사용합니다. 앱을 설치하면 인터넷 없이도 대출 계산, 월 예산 역산, 주택 매매 한도와 비교 기능을 사용할 수 있습니다. 주소 검색과 공시 원문 열기에는 인터넷이 필요합니다. 연결이 어려우면 주택 매매 화면에서 지역을 직접 선택하세요.
+
+Node.js 24, JDK 17 이상과 Android SDK 36을 준비한 뒤 저장소 루트에서 `npm ci`, `npm run android:apk`를 실행합니다. [설치 파일 위치, 공시 갱신 방식, 가상 기기 테스트](android/README.md)를 참고하세요.
+
 ## 공시 자동 갱신
 
 GitHub Actions가 매일 한국 시간 00시 23분과 12시 23분에 다음 자료를 확인합니다. 예약 실행은 [GitHub의 처리 상황](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)에 따라 늦어질 수 있습니다.

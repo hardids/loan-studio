@@ -1,0 +1,134 @@
+/* Keep the web layout and typographic scale. The installed app keeps the
+   calculators within reach even at the end of a long repayment schedule. */
+#root {
+  --tabs: 68px;
+  padding-bottom: var(--tabs);
+}
+html {
+  scroll-padding-bottom: 80px;
+}
+#root .headerInner {
+  display: flex;
+  height: 60px;
+  padding-top: 0;
+}
+#root .brand {
+  font-size: 20px;
+  gap: 8px;
+  min-height: 48px;
+}
+#root .brand img {
+  width: 30px;
+  height: 30px;
+}
+#root .headerInner .guide {
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 0 0 12px;
+  font-size: 13px;
+}
+#root .guide span {
+  display: inline;
+}
+#root header nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  height: var(--tabs);
+  padding: 4px max(6px, (100vw - 620px) / 2);
+  display: flex;
+  gap: 0;
+  border-top: 1px solid var(--line);
+  background: white;
+}
+#root header nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+  color: #56675e;
+}
+#root header nav button[aria-current] {
+  color: #166247;
+  font-weight: 800;
+}
+#root header nav button[aria-current] svg {
+  box-sizing: content-box;
+  background: #e2f3e9;
+  padding: 4px 18px;
+  margin: -4px 0;
+  border-radius: 18px;
+  stroke-width: 2.2px;
+}
+#root .intro h1 {
+  font-size: clamp(23px, 6.5vw, 32px);
+}
+#root .secondary,
+#root .addressButton,
+#root .lightBtn,
+#root .numfield,
+#root .quick button,
+#root .caseTabs button {
+  min-height: 44px;
+}
+#root .numfield input {
+  min-height: 40px;
+}
+#root .policyStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin: -8px 0 8px;
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.policyStatus span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.policyStatus svg {
+  flex-shrink: 0;
+  color: var(--green);
+}
+.policyStatus[data-state="stored"] svg {
+  color: #955810;
+}
+.policyStatus button {
+  min-height: 44px;
+  min-width: 48px;
+  padding: 0 4px;
+  font-weight: 750;
+  color: var(--green);
+  flex-shrink: 0;
+}
+#root .lookupHost {
+  height: min(480px, 64vh);
+  height: min(480px, 64dvh);
+}
+@media (max-height: 520px) {
+  #root {
+    --tabs: 48px;
+  }
+  #root header nav button {
+    flex-direction: row;
+    gap: 8px;
+  }
+  #root header nav button[aria-current] svg {
+    margin: 0;
+    padding: 3px;
+    background: transparent;
+  }
+}

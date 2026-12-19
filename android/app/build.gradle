@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+def webAssets = layout.buildDirectory.dir('generated/web')
+def repoRoot = rootProject.projectDir.parentFile
+def webBundle = tasks.register('webBundle', Exec) {
+    workingDir repoRoot
+    inputs.files(fileTree(repoRoot) {
+        include 'src/**', 'public/**', 'android/web/**', 'android/vite.config.ts',
+                'android/tsconfig.json', 'package*.json', 'tsconfig.json'
+    })
+    outputs.dir webAssets
+    def npm = System.getProperty('os.name').startsWith('Windows') ? 'npm.cmd' : 'npm'
+    commandLine npm, 'run', 'android:web'
+}
+
+android {
+    namespace = 'io.github.hardids.loanstudio'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId 'io.github.hardids.loanstudio'
+        minSdk 28
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+        // Installable local preview. Production builds never use the debug key.
+        preview {
+            initWith release
+            applicationIdSuffix '.preview'
+            versionNameSuffix '-preview'
+            signingConfig = signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir(webAssets)
+}
+
+tasks.named('preBuild').configure { dependsOn webBundle }
+
+dependencies {
+    implementation 'androidx.activity:activity:1.13.1'
+    implementation 'androidx.core:core:1.18.0'
+    implementation 'androidx.webkit:webkit:1.18.0'
+}

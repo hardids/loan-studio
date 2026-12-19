@@ -1,4 +1,4 @@
-import policy from "./policy.json" with { type: "json" };
+import { policy } from "./policyData.ts";
 import { provinceOf } from "./policyRules.ts";
 
 // Only the province/city/ward projection enters the browser. Each saved policy

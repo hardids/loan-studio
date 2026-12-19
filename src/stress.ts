@@ -1,6 +1,6 @@
 import type { Mortgage } from "./mortgage";
 
-import policy from "./policy.json" with { type: "json" };
+import { policy } from "./policyData.ts";
 import { bankSource, fscSource, koreaDate, premium } from "./policyRules.ts";
 
 const current = policy.stress;

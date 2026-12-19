@@ -1,5 +1,5 @@
 import type { Mortgage } from "./mortgage";
-import policy from "./policy.json" with { type: "json" };
+import { policy } from "./policyData.ts";
 import { lastCheck } from "./policyRules.ts";
 import {
   districtDesignations,

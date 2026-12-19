@@ -1,9 +1,16 @@
 import { Housing } from "./Housing";
 import { HistoryPanel, historyRequested } from "./HistoryPanel";
 import { homeExample, type Mortgage } from "./mortgage";
-import { StrictMode, useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { BookOpen, CopyPlus, NotebookPen, Wallet, Coins } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  BookOpen,
+  Calculator,
+  CopyPlus,
+  House,
+  NotebookPen,
+  Wallet,
+  Coins,
+} from "lucide-react";
 import { Inputs, Field, DEFAULT_RANGE } from "./Inputs";
 import { Comparison, Results, Heading, Summary } from "./Results";
 import {
@@ -81,7 +88,8 @@ function Budget({ apply }: { apply: (s: Loan) => void }) {
     </div>
   );
 }
-function App() {
+export function App({ policyStatus }: { policyStatus?: ReactNode }) {
+  const android = policyStatus !== undefined;
   const [page, setPage] = useState<"loan" | "budget" | "home">(
       historyRequested() ? "home" : "loan",
     ),
@@ -95,6 +103,21 @@ function App() {
   });
   const [ranges, setRanges] = useState({ A: DEFAULT_RANGE, B: DEFAULT_RANGE });
   const [historyRequest, setHistoryRequest] = useState(0);
+  useEffect(() => {
+    if (!android) return;
+    window.scrollTo(0, 0);
+    function back(event: Event) {
+      const dialog = document.querySelector("dialog[open]");
+      if (dialog)
+        dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+      else if (help) setHelp(false);
+      else if (page !== "loan") setPage("loan");
+      else return;
+      event.preventDefault();
+    }
+    window.addEventListener("android-back", back);
+    return () => window.removeEventListener("android-back", back);
+  }, [android, page, help]);
   useEffect(() => {
     function openHistory() {
       if (!historyRequested()) return;
@@ -117,7 +140,21 @@ function App() {
     <>
       <header>
         <div className="headerInner">
-          <a className="brand" href="./" aria-label="상환노트 홈">
+          <a
+            className="brand"
+            href="./"
+            aria-label="상환노트 홈"
+            onClick={
+              android
+                ? (event) => {
+                    event.preventDefault();
+                    setPage("loan");
+                    setHelp(false);
+                    window.scrollTo(0, 0);
+                  }
+                : undefined
+            }
+          >
             <img src="./mark.svg" width="34" height="34" alt="" />
             상환노트
           </a>
@@ -126,18 +163,20 @@ function App() {
               aria-current={page === "loan" ? "page" : undefined}
               onClick={() => setPage("loan")}
             >
+              {android && <Calculator size={21} aria-hidden="true" />}
               대출 계산
             </button>
             <button
               aria-current={page === "budget" ? "page" : undefined}
               onClick={() => setPage("budget")}
             >
-              월 예산 역산
+              {android && <Wallet size={21} aria-hidden="true" />}월 예산 역산
             </button>
             <button
               aria-current={page === "home" ? "page" : undefined}
               onClick={() => setPage("home")}
             >
+              {android && <House size={21} aria-hidden="true" />}
               주택 매매
             </button>
           </nav>
@@ -199,6 +238,7 @@ function App() {
             </p>
           </section>
         )}
+        {page === "home" && policyStatus}
         {page === "home" && (
           <HistoryPanel
             key={historyRequest}
@@ -292,8 +332,3 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);

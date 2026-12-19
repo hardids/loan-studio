@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' https://t1.kakaocdn.net; connect-src 'self' https://raw.githubusercontent.com; img-src 'self' data: https://*.kakaocdn.net; frame-src https://*.daum.net https://*.kakao.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>상환노트</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      #opening {
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        gap: 14px;
+        height: 100vh;
+        color: #17372e;
+        font: bold 21px sans-serif;
+        text-align: center;
+      }
+      #opening small {
+        font-size: 14px;
+        max-width: 17em;
+        line-height: 1.6;
+        font-weight: normal;
+        animation: reveal 0s 5s both;
+      }
+      @keyframes reveal {
+        from {
+          visibility: hidden;
+        }
+        to {
+          visibility: visible;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div id="opening">
+        <img src="./mark.svg" width="64" height="64" alt="" />
+        상환노트
+        <small
+          >계산기가 열리지 않으면 Android 시스템 WebView를 업데이트해
+          주세요.</small
+        >
+      </div>
+    </div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

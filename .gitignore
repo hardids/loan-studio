@@ -3,3 +3,11 @@ dist/
 *.log
 test-results/
 playwright-report/
+android/.gradle/
+android/.idea/
+android/**/build/
+android/artifacts/
+android/local.properties
+android/**/*.jks
+android/**/*.keystore
+android/*.iml
