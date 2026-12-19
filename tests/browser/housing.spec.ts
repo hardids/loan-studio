@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { use2026H2 } from "./notice";
+test.beforeEach(use2026H2);
 test("rate type, fixed period and maturity automatically update stress and the transferred limit", async ({
   page,
 }) => {

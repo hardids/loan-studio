@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { homeExample, mortgage } from "../src/mortgage.ts";
+import { homeExample } from "../src/mortgage.ts";
+import { mortgage } from "./fixture.ts";
 const rich = { ...homeExample, income: 700000000 };
 test("area and first purchase change LTV without changing the DSR threshold", () => {
   for (const [area, ordinary, first] of [

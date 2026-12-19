@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  homeExample,
-  mortgage,
-  updateMortgage,
-  type Mortgage,
-} from "../src/mortgage.ts";
-import { stressFor, withinStressWindow } from "../src/stress.ts";
+import { homeExample, updateMortgage, type Mortgage } from "../src/mortgage.ts";
+import { mortgage, stressFor, withinStressWindow } from "./fixture.ts";
 import { budgetPrincipal, schedule } from "../src/loan.ts";
 
 const third: Mortgage = { ...homeExample, rateType: "variable" };
@@ -33,16 +28,16 @@ test("mixed and periodic rates use the 5-year floor and exact 30%, 50% and 70% b
   // Term, period, capital mixed, capital periodic, regional mixed, regional periodic.
   for (const [years, periodYears, ...expected] of [
     [30, 3, 3, 3, 0.75, 0.75],
-    [30, 5, 2.4, 1.2, 0.45, 0.225],
-    [30, 8, 2.4, 1.2, 0.45, 0.225],
+    [30, 5, 2.4, 1.2, 0.45, 0.23],
+    [30, 8, 2.4, 1.2, 0.45, 0.23],
     [30, 9, 1.8, 0.9, 0.3, 0.15],
     [30, 14, 1.8, 0.9, 0.3, 0.15],
-    [30, 15, 1.2, 0.6, 0.15, 0.075],
-    [30, 20, 1.2, 0.6, 0.15, 0.075],
+    [30, 15, 1.2, 0.6, 0.15, 0.08],
+    [30, 20, 1.2, 0.6, 0.15, 0.08],
     [30, 21, 0, 0, 0, 0],
     [30, 30, 0, 0, 0, 0],
     [20, 6, 1.8, 0.9, 0.3, 0.15],
-    [10, 5, 1.2, 0.6, 0.15, 0.075],
+    [10, 5, 1.2, 0.6, 0.15, 0.08],
     [10, 7, 0, 0, 0, 0],
     [5, 4, 3, 3, 0.75, 0.75],
     [3, 3, 0, 0, 0, 0],

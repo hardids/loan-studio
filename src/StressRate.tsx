@@ -1,4 +1,5 @@
 import { Field } from "./Inputs";
+import { stale } from "./policyRules";
 import type { Mortgage } from "./mortgage";
 import {
   hasRatePeriod,
@@ -100,7 +101,7 @@ export function StressRate({ s, set, errors }: Props) {
         </div>
         <div className="stressFoot">
           <a href={stressPolicy.source} target="_blank" rel="noreferrer">
-            금융위 · {stressPolicy.label} 기준
+            은행연합회 · {stressPolicy.label}
           </a>
           {!fixed && (pricing || manual) && (
             <button
@@ -118,9 +119,12 @@ export function StressRate({ s, set, errors }: Props) {
         {manual && (
           <small>주소나 금리 조건을 바꾸면 자동 계산으로 돌아갑니다.</small>
         )}
-        {!withinStressWindow() && !fixed && (
+        {!fixed && (!withinStressWindow() || stale(stressPolicy.checkedAt)) && (
           <small className="stressCaution">
-            공시 적용 기간이 지났습니다. 최신 가산금리를 금융사에 확인하세요.
+            {withinStressWindow()
+              ? "공시 확인 후 14일이 지났습니다."
+              : "현재는 공시 적용 기간 밖입니다."}{" "}
+            최신 가산금리를 금융사에 확인하세요.
           </small>
         )}
       </section>

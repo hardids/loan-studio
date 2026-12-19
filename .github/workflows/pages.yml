@@ -1,42 +1,113 @@
-name: Publish calculator
+name: Update housing policy and publish calculator
 on:
   push:
     branches: [main]
+  schedule:
+    # 00:23 and 12:23 Asia/Seoul
+    - cron: "23 3,15 * * *"
   workflow_dispatch:
+    inputs:
+      record_check:
+        description: "기준이 같아도 이번에 검증한 항목의 확인 시각을 기록합니다"
+        type: boolean
+        default: false
+
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: pages
   cancel-in-progress: false
+
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      review: ${{ steps.sync.outputs.review }}
+      publish: ${{ steps.pages.outcome == 'success' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
-      - name: Test desktop and mobile in Chrome
-        run: npx --no-install playwright test --workers=2 --reporter=list
+      - name: Check MOLIT, FSC and KFB disclosures
+        if: github.event_name != 'push'
+        id: sync
+        run: npm run policy:update -- --defer-review ${{ inputs.record_check && '--record' || '' }}
+      - name: Test code and validated policy
+        id: test
+        if: github.event_name != 'schedule' || steps.sync.outputs.changed == 'true'
+        run: |
+          npm test
+          npx --no-install playwright test --workers=2 --reporter=list
+          npm run build
         env:
           CHROME_CHANNEL: chrome
-      - run: npm run build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: Save only the tested data
+        if: steps.sync.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: policy
+          path: src/policy.json
+          if-no-files-found: error
+          retention-days: 1
+      - if: steps.test.outcome == 'success'
+        id: pages
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
-  deploy:
+
+  save:
     needs: build
+    if: needs.build.outputs.changed == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: policy
+          path: ${{ runner.temp }}/verified
+      - name: Commit verified policy to main
+        run: |
+          cp "$RUNNER_TEMP/verified/policy.json" src/policy.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- src/policy.json
+          git commit -m "Refresh verified housing disclosures" -- src/policy.json
+          git push origin HEAD:main
+
+  deploy:
+    needs: [build, save]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.build.outputs.publish == 'true' &&
+      (needs.save.result == 'success' || needs.build.outputs.changed != 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy
+      - name: Publish tested Pages artifact
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  review:
+    needs: build
+    if: always() && needs.build.outputs.review == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Flag disclosures needing review
+        run: |
+          echo "::error::일부 공시를 확인할 수 없어 해당 항목의 기존 값을 유지했습니다. 실행 요약을 확인하세요."
+          exit 1

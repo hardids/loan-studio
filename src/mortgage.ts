@@ -1,6 +1,6 @@
 import type { HousingAddress } from "./address";
 import { budgetPrincipal, initial, LIMIT, schedule } from "./loan.ts";
-import { stressFor, type RateType } from "./stress.ts";
+import { stressFor, type StressRules, type RateType } from "./stress.ts";
 export const areas = {
   metro: "수도권 비규제지역",
   hot: "투기과열지구",
@@ -74,7 +74,7 @@ export function dtiLimit(s: Mortgage) {
 function monthlyCapacity(income: number, percent: number, annualDebt: number) {
   return Math.max(0, Math.floor(((income * percent) / 100 - annualDebt) / 12));
 }
-export function mortgage(s: Mortgage) {
+export function mortgage(s: Mortgage, rules?: StressRules) {
   const local = s.area === "local";
   const dti = dtiLimit(s);
   const collateral = s.appraisal ?? s.price;
@@ -104,7 +104,7 @@ export function mortgage(s: Mortgage) {
       ? "1~50년 중 입력해 주세요."
       : "수도권·규제지역은 1~30년으로 입력해 주세요.";
   if (!range(s.rate, 0, 100)) errors.rate = "0~100% 사이로 입력해 주세요.";
-  const pricing = stressFor(s);
+  const pricing = stressFor(s, rules);
   if (!pricing && !errors.area && !errors.years)
     errors.periodYears = "0년보다 길고 상환 기간 이내인 값을 입력해 주세요.";
   if (pricing && !errors.rate && !range(pricing.applied, 0, 100 - s.rate)) {

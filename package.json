@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "policy:check": "node scripts/update-policy.mjs",
+    "policy:update": "node scripts/update-policy.mjs --write",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -19,6 +21,7 @@
     "@playwright/test": "^1.65.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "parse5": "8.1.1",
     "typescript": "~5.9.3",
     "vite": "^7.2.0"
   }

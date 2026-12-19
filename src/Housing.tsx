@@ -1,5 +1,6 @@
 import { AddressSearch } from "./AddressSearch";
-import { zoneChecked, zoneSource } from "./address";
+import { zoneChecked, zoneSource, zones } from "./address";
+import { lastCheck } from "./policyRules";
 import { House, Scale, Layers } from "lucide-react";
 import { Field } from "./Inputs";
 import { Heading } from "./Results";
@@ -346,9 +347,20 @@ export function Housing({
         <details className="panel homeSources">
           <summary>계산 범위와 공식 근거</summary>
           <p>
-            {zoneChecked} 기준 국토부 지정 목록과 대조합니다. 서울 전역과 경기
-            15개 지역에 투기과열지구 기준을 적용합니다. 지정·해제 후 경과규정은
-            계약일·신청일에 따라 달라질 수 있습니다.
+            {zoneChecked}에 확인한 국토부 지정 목록과 대조합니다. 지정·해제 후
+            경과규정은 계약일·신청일에 따라 달라질 수 있습니다.
+          </p>
+          <p>
+            투기과열지구 ·{" "}
+            {zones.hot
+              .map((area) => (area.includes(" ") ? area : area + " 전역"))
+              .join(", ") || "없음"}
+            {zones.regulated.length > 0 && (
+              <>
+                <br />
+                조정대상지역 · {zones.regulated.join(", ")}
+              </>
+            )}
           </p>
           <p>
             매매가를 담보 시가로 가정하며 은행 평가액을 별도로 입력할 수
@@ -369,16 +381,20 @@ export function Housing({
             입력하세요.
           </p>
           <p>
-            {stressPolicy.label} 일반 주담대 기준으로 수도권·규제지역은 3단계,
-            지방 비규제지역은 2단계입니다. 변동형은 해당 지역 가산폭의 100%를
-            적용합니다. 혼합형과 주기형은 고정 기간 또는 변경 주기가 5년
+            {stressPolicy.label} 일반 주담대 기준으로 수도권·규제지역은{" "}
+            {stressPolicy.capital.stage}단계, 지방 비규제지역은{" "}
+            {stressPolicy.local.stage}단계입니다. 변동형은 해당 지역 가산폭의
+            100%를 적용합니다. 혼합형과 주기형은 고정 기간 또는 변경 주기가 5년
             미만이면 100%, 5년 이상이면 전체 만기 대비 30%·50%·70% 구간에 따라
             가산폭이 줄어듭니다. 만기까지 고정되면 가산하지 않습니다.
           </p>
           <p>
-            주소 검색 시 저장된 규제지역 목록과 금리표로 계산합니다. 공시가
-            바뀌거나 금융사 산정값이 다르면 ‘금융사 확인값 사용’에서 최종
-            가산금리를 직접 적용할 수 있습니다.
+            은행연합회 {stressPolicy.published.replaceAll("-", ".")} 공시를{" "}
+            {lastCheck(stressPolicy.checkedAt)}에 확인했습니다. 적용 기간은{" "}
+            {stressPolicy.from} ~ {stressPolicy.through}입니다. 공시표에 맞춰
+            가산금리는 소수 둘째 자리까지 반올림합니다. 공시가 바뀌거나 금융사
+            산정값이 다르면 ‘금융사 확인값 사용’에서 최종 가산금리를 직접 적용할
+            수 있습니다.
           </p>
           <p>
             DSR·DTI의 소액대출 등 예외는 자동으로 적용하지 않습니다.
@@ -388,6 +404,9 @@ export function Housing({
           </p>
           <div className="sourceLinks">
             <a href={stressPolicy.source} target="_blank" rel="noreferrer">
+              은행연합회 · 스트레스 금리 공시 및 실제 적용표
+            </a>
+            <a href={stressPolicy.fscSource} target="_blank" rel="noreferrer">
               금융위 · 스트레스 DSR 지역별·금리 유형별 적용 비율 (표 1·2)
             </a>
             <a

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { MapPin, Search, X } from "lucide-react";
 import { areas, type Mortgage } from "./mortgage";
+import { stale } from "./policyRules";
 import {
   resolveArea,
   zoneChecked,
   zoneSource,
+  zones,
   type PostcodeAddress,
 } from "./address";
 type PostcodeConstructor = new (options: {
@@ -186,7 +188,7 @@ export function AddressSearch({
       </p>
       <div className="zoneLinks">
         <a href={zoneSource} target="_blank" rel="noreferrer">
-          국토부 지정 현황 · {zoneChecked} 기준
+          국토부 지정 현황 · {zoneChecked} 확인
         </a>
         <button
           type="button"
@@ -196,6 +198,12 @@ export function AddressSearch({
           지역 직접 선택
         </button>
       </div>
+      {stale(zones.checkedAt) && (
+        <small role="status">
+          지정 목록 확인 후 14일이 지났습니다. 국토부에서 최신 지정을
+          확인하세요.
+        </small>
+      )}
       {(manual || unresolved) && (
         <label className="field">
           주택 소재 지역

@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveArea } from "../src/address.ts";
+import { regions } from "./fixture.ts";
 import { homeExample, mortgage } from "../src/mortgage.ts";
 test("MOLIT designation boundaries, including July 2026 additions", () => {
   const region = (sido: string, sigungu: string) =>
-    resolveArea({ sido, sigungu, address: sido + " " + sigungu });
+    resolveArea({ sido, sigungu, address: sido + " " + sigungu }, regions);
   for (const d of [
     "구리시",
     "과천시",

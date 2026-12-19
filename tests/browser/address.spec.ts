@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { use2026H2 } from "./notice";
+test.beforeEach(use2026H2);
 const sdk = "**/postcode/prod/postcode.v2.js";
 test("addresses and A/B case switches recalculate stress without carrying a bank override", async ({
   page,
@@ -41,12 +43,12 @@ test("addresses and A/B case switches recalculate stress without carrying a bank
   await expect(eq).toContainText("+0.9%p");
   await choose("해운대구");
   await expect(page.getByLabel("금융사 확인 스트레스 가산금리")).toHaveCount(0);
-  await expect(eq).toContainText("+0.225%p");
-  await expect(eq).toContainText("심사 4.225%");
+  await expect(eq).toContainText("+0.23%p");
+  await expect(eq).toContainText("심사 4.23%");
   const row = page
     .locator("#home-compare tr")
     .filter({ hasText: "스트레스 가산금리" });
-  await expect(row.locator("td")).toHaveText(["1.2%p", "0.225%p", "−0.975%p"]);
+  await expect(row.locator("td")).toHaveText(["1.2%p", "0.23%p", "−0.97%p"]);
   await type.selectOption("mixed");
   await expect(eq).toContainText("+0.45%p");
   await type.selectOption("variable");
@@ -57,7 +59,7 @@ test("addresses and A/B case switches recalculate stress without carrying a bank
   await expect(eq).toHaveCount(0);
   await expect(page.locator(".homeSummary")).toHaveCount(0);
   await page.getByLabel("주택 소재 지역").selectOption("local");
-  await expect(eq).toContainText("+0.225%p");
+  await expect(eq).toContainText("+0.23%p");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

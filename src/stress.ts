@@ -1,33 +1,30 @@
 import type { Mortgage } from "./mortgage";
 
-// 금융위원회 2026.12.10 보도자료 표 1(현행) 및 표 2. 단위는 %p와 %.
-export const stressPolicy = {
-  label: "2026년 하반기",
-  from: "2026-07-01T00:00:00+09:00",
-  until: "2027-01-01T00:00:00+09:00",
-  source: "https://m.korea.kr/briefing/pressReleaseView.do?newsId=156793168",
-  capital: {
-    name: "수도권·규제지역",
-    stage: 3,
-    base: 3,
-    basic: 100,
-    mixed: [80, 60, 40],
-    periodic: [40, 30, 20],
-  },
-  local: {
-    name: "지방 비규제지역",
-    stage: 2,
-    base: 1.5,
-    basic: 50,
-    mixed: [60, 40, 20],
-    periodic: [30, 20, 10],
-  },
-} as const;
+import policy from "./policy.json" with { type: "json" };
+import { bankSource, fscSource, koreaDate, premium } from "./policyRules.ts";
 
-export function withinStressWindow(now = Date.now()) {
-  return (
-    now >= Date.parse(stressPolicy.from) && now < Date.parse(stressPolicy.until)
-  );
+const current = policy.stress;
+export type StressRules = typeof current;
+function periodLabel(from: string, through: string) {
+  if (from.slice(0, 4) === through.slice(0, 4)) {
+    const year = from.slice(0, 4) + "년 ";
+    if (from.endsWith("-01-01") && through.endsWith("-06-30"))
+      return year + "상반기";
+    if (from.endsWith("-07-01") && through.endsWith("-12-31"))
+      return year + "하반기";
+  }
+  return from + " ~ " + through;
+}
+export const stressPolicy = {
+  ...current,
+  label: periodLabel(current.from, current.through),
+  source: bankSource,
+  fscSource: fscSource(current.fscId),
+};
+
+export function withinStressWindow(now = Date.now(), rules = current) {
+  const day = koreaDate(now);
+  return day >= rules.from && day <= rules.through;
 }
 
 export const rateTypes = {
@@ -48,7 +45,7 @@ export function rateDescription(s: Mortgage) {
   return rateTypes[s.rateType];
 }
 
-export function stressFor(s: Mortgage) {
+export function stressFor(s: Mortgage, rules = current) {
   if (s.address && !s.address.resolved) return null;
   if (
     !Number.isInteger(s.years) ||
@@ -56,7 +53,10 @@ export function stressFor(s: Mortgage) {
     s.years > (s.area === "local" ? 50 : 30)
   )
     return null;
-  const rule = s.area === "local" ? stressPolicy.local : stressPolicy.capital;
+  const rule =
+    s.area === "local"
+      ? { ...rules.local, name: "지방 비규제지역" }
+      : { ...rules.capital, name: "수도권·규제지역" };
   let weight: number;
   if (s.rateType === "fixed") weight = 0;
   else if (s.rateType === "variable") weight = 100;
@@ -75,7 +75,7 @@ export function stressFor(s: Mortgage) {
       weight = rule[s.rateType][band];
     }
   }
-  const automatic = (rule.base * rule.basic * weight) / 10000;
+  const automatic = premium(rule.base, rule.basic, weight);
   const override = s.rateType === "fixed" ? null : s.stressOverride;
   const applied = override ?? automatic;
   const assessedRate = Number((s.rate + applied).toFixed(10));
