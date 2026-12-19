@@ -18,7 +18,18 @@ import {
   releaseIds,
   validateZoneChange,
 } from "../scripts/disclosures.mjs";
-import { checkPolicy } from "../scripts/update-policy.mjs";
+import { checkPolicy as sync } from "../scripts/update-policy.mjs";
+
+// This suite supplies archived zone and stress notices. The supervisor PDFs
+// and their independent failure path are covered in credit.test.ts.
+const checkPolicy = (previous: typeof notice, options: object) =>
+  sync(previous, {
+    ...options,
+    creditReader: async () => {
+      const { checkedAt, ...data } = previous.credit;
+      return data;
+    },
+  });
 
 const now = Date.parse("2026-12-19T06:00Z");
 const today = koreaDate(now);
@@ -143,6 +154,7 @@ test("a new designation or release changes the matching district only", async ()
   const limits = mortgage(
     { ...homeExample, area: area("부산", "해운대구")!, rateType: "variable" },
     notice.stress,
+    notice.credit,
   ).result!;
   assert.deepEqual([limits.ltv, limits.dti, limits.stress], [40, 50, 3]);
 });

@@ -2,6 +2,8 @@ import { appendFile, readFile, writeFile, rename } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { readCredit } from "./credit.mjs";
+import { guidancePage, supervisors, lawPdf } from "../src/creditSources.ts";
 import {
   zoneSource,
   bankSource,
@@ -22,10 +24,11 @@ const search =
   "https://www.fsc.go.kr/no010101?srchKey=cn&srchText=" +
   encodeURIComponent("스트레스 DSR");
 
-async function download(url) {
+export async function download(url, { form, pdf = false } = {}) {
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(url, {
+        ...(form && { method: "POST", body: new URLSearchParams(form) }),
         signal: AbortSignal.timeout(20000),
         redirect: "error",
       });
@@ -37,9 +40,15 @@ async function download(url) {
         if (length > 4_000_000) throw new Error("응답 크기 초과");
         parts.push(chunk);
       }
-      if (length < 2000) throw new Error("공시 본문 없음");
+      if (length < (form ? 40 : 2000)) throw new Error("공시 본문 없음");
+      const bytes = Buffer.concat(parts);
+      if (pdf) {
+        if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-")))
+          throw new Error("PDF 본문 없음");
+        return new Uint8Array(bytes);
+      }
       return new TextDecoder(url === bankSource ? "euc-kr" : "utf-8").decode(
-        Buffer.concat(parts),
+        bytes,
       );
     } catch (error) {
       if (attempt >= 3) {
@@ -69,15 +78,73 @@ function verified(before, data, now, record) {
   return { checkedAt: new Date(now).toISOString(), ...data };
 }
 
+function creditSummary(data) {
+  const { guidance, ltv, dti, dsr, bands, first, laws } = data;
+  return [
+    "[금융위 행정지도](" +
+      guidancePage(guidance.id) +
+      ") " +
+      guidance.from +
+      " ~ " +
+      guidance.through,
+    laws
+      .map(
+        (law, i) => "[" + supervisors[i].name + "](" + lawPdf(law.file) + ")",
+      )
+      .join(" · "),
+    "일반 LTV 규제지역 " +
+      ltv.regulated +
+      "%, 비규제지역 " +
+      ltv.ordinary +
+      "%",
+    "DTI 투기과열 " +
+      dti.hot +
+      "%, 조정 " +
+      dti.regulated +
+      "%, 수도권 비규제 " +
+      dti.metro +
+      "%",
+    "DSR 은행 " + dsr.bank + "%, 제2금융권 " + dsr.other + "%",
+    "시가별 상한 " +
+      bands
+        .map(
+          (b, i) =>
+            (b.through
+              ? b.through / 1e8 + "억 이하"
+              : bands[i - 1].through / 1e8 + "억 초과") +
+            " " +
+            b.amount / 1e8 +
+            "억",
+        )
+        .join(" · "),
+    "생애최초 LTV 수도권·규제 " +
+      ltv.firstMetro +
+      "%, 지방 비규제 " +
+      ltv.firstLocal +
+      "%, DTI " +
+      dti.first +
+      "%, 우대 상한 " +
+      first.cap / 1e8 +
+      "억, 수도권·규제 전입 " +
+      first.moveInMonths +
+      "개월",
+  ].join("\n  - ");
+}
+
 export async function checkPolicy(
   previous,
-  { get = download, now = Date.now(), record = false } = {},
+  {
+    get = download,
+    now = Date.now(),
+    record = false,
+    creditReader = readCredit,
+  } = {},
 ) {
   const today = koreaDate(now);
   const next = { ...previous };
   const notes = ["## 공시 대조 결과 · " + today + " (한국 시간)"];
   const errors = [];
-  const [zones, stress] = await Promise.allSettled([
+  const [zones, stress, credit] = await Promise.allSettled([
     (async () => {
       const parsed = parseZones(await get(zoneSource));
       const { added, removed } = validateZoneChange(previous.zones, parsed);
@@ -122,10 +189,16 @@ export async function checkPolicy(
         (bank.upcoming ? "\n  - 다음 적용 예정일 " + bank.upcoming : "")
       );
     })(),
+    (async () => {
+      const data = await creditReader(get, today, previous.credit);
+      next.credit = verified(previous.credit, data, now, record);
+      return creditSummary(data);
+    })(),
   ]);
   for (const [name, result] of [
     ["규제지역", zones],
     ["스트레스 DSR", stress],
+    ["주택구입 대출 기준", credit],
   ]) {
     if (result.status === "fulfilled") notes.push("- " + result.value);
     else {

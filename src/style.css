@@ -1198,6 +1198,36 @@ button {
 .homeSources summary {
   font-weight: 650;
 }
+.creditStatus {
+  margin: -6px 0 12px;
+  font-size: 13px;
+}
+.creditStatus a {
+  color: var(--green);
+  text-underline-offset: 3px;
+}
+.creditStatus p {
+  color: #91440e;
+  font-weight: 600;
+}
+.creditBands {
+  table-layout: auto;
+  width: 100%;
+  font-size: 14px;
+  word-break: keep-all;
+}
+.creditBands caption {
+  padding: 8px 0;
+  font-weight: 650;
+  text-align: left;
+}
+.creditBands th:first-child {
+  text-align: left;
+  white-space: normal;
+}
+.creditBands td {
+  font-weight: 650;
+}
 .sourceLinks {
   display: grid;
   gap: 10px;

@@ -36,7 +36,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Check MOLIT, FSC and KFB disclosures
+      - name: Check MOLIT, FSC, KFB and five current supervisory regulations
         if: github.event_name != 'push'
         id: sync
         run: npm run policy:update -- --defer-review ${{ inputs.record_check && '--record' || '' }}

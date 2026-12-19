@@ -1,4 +1,6 @@
 import type { HousingAddress } from "./address";
+import { dtiLimit, purchaseLimits, type CreditRules } from "./credit.ts";
+export { dtiLimit } from "./credit.ts";
 import { budgetPrincipal, initial, LIMIT, schedule } from "./loan.ts";
 import { stressFor, type StressRules, type RateType } from "./stress.ts";
 export const areas = {
@@ -65,18 +67,16 @@ export function updateMortgage(
     next.stressOverride = null;
   return next;
 }
-// 은행업감독규정 별표 6 제3장. 투기과열지구는 비아파트 주택도 적용.
-export function dtiLimit(s: Mortgage) {
-  if (s.area === "local" || (!s.apartment && s.area !== "hot")) return null;
-  if (s.first || s.area === "metro") return 60;
-  return s.area === "hot" ? 40 : 50;
-}
 function monthlyCapacity(income: number, percent: number, annualDebt: number) {
   return Math.max(0, Math.floor(((income * percent) / 100 - annualDebt) / 12));
 }
-export function mortgage(s: Mortgage, rules?: StressRules) {
+export function mortgage(
+  s: Mortgage,
+  rules?: StressRules,
+  limitsPolicy?: CreditRules,
+) {
   const local = s.area === "local";
-  const dti = dtiLimit(s);
+  const dti = dtiLimit(s, limitsPolicy);
   const collateral = s.appraisal ?? s.price;
   const range = (n: number, min: number, max: number) =>
     Number.isFinite(n) && n >= min && n <= max;
@@ -116,18 +116,7 @@ export function mortgage(s: Mortgage, rules?: StressRules) {
   if (Object.keys(errors).length || !pricing || otherInterest === null)
     return { errors, result: null };
   const stress = pricing.applied;
-  const regulated = s.area === "hot" || s.area === "regulated";
-  const ltv = s.first ? (local ? 80 : 70) : regulated ? 40 : 70;
-  const propertyCap = local
-    ? s.first
-      ? 600000000
-      : null
-    : collateral <= 1500000000
-      ? 600000000
-      : collateral <= 2500000000
-        ? 400000000
-        : 200000000;
-  const dsr = s.sector === "bank" ? 40 : 50;
+  const { ltv, dsr, propertyCap, capLabel } = purchaseLimits(s, limitsPolicy);
   const dsrDebt = s.mortgageDebt + s.otherDebt;
   const dtiDebt = s.mortgageDebt + otherInterest;
   const monthlyBudget = monthlyCapacity(s.income, dsr, dsrDebt);
@@ -151,7 +140,7 @@ export function mortgage(s: Mortgage, rules?: StressRules) {
     otherLimits.push({ label: "소득 기준 (DTI)", amount: dtiMax });
   if (propertyCap !== null)
     otherLimits.push({
-      label: local ? "생애최초 우대 상한" : "주택 시가별 상한",
+      label: capLabel,
       amount: propertyCap,
     });
   if (s.price < ltvMax)

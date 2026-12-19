@@ -1,4 +1,11 @@
 import { AddressSearch } from "./AddressSearch";
+import { credit } from "./credit";
+import {
+  CreditDetails,
+  CreditSources,
+  CreditStatus,
+  FirstPurchase,
+} from "./CreditDetails";
 import { zoneChecked, zoneSource, zones } from "./address";
 import { lastCheck } from "./policyRules";
 import { House, Scale, Layers } from "lucide-react";
@@ -118,33 +125,7 @@ export function Housing({
           />
           생애최초 주택구입 우대 적용
         </label>
-        <small>
-          세대 구성원의 주택 보유 이력이 기준입니다. 미성년 때 주택 지분을
-          상속받은 경우 등은 금융사 심사를 통해 예외를 인정받을 수 있습니다.
-        </small>
-        {s.first &&
-          (!s.address || s.address.resolved) &&
-          s.area !== "local" && (
-            <div className="purchaseRules">
-              <b>생애최초 우대와 함께 적용되는 조건</b>
-              <p>
-                LTV 상한은 70%입니다. 주택 시가 15억 원 이하는 최대 6억 원, 15억
-                초과~25억 원 이하는 4억 원, 25억 원 초과는 2억 원입니다.
-                {dti !== null && " 생애최초 우대 DTI는 60%입니다."}
-              </p>
-              <p>
-                만기 최대 30년 · 대출 실행 후 6개월 이내 전입이 원칙입니다. 기존
-                임대차 등 유예 요건은 금융사에 확인하세요.
-              </p>
-              <a
-                href="https://www.fsc.go.kr/po020201/85466"
-                target="_blank"
-                rel="noreferrer"
-              >
-                금융위 적용 기준
-              </a>
-            </div>
-          )}
+        <FirstPurchase s={s} />
         {moneyField("income", "인정 연소득")}
         <fieldset className="debtFields">
           <legend>기존 대출</legend>
@@ -188,8 +169,8 @@ export function Housing({
                 set({ sector: e.target.value as Mortgage["sector"] })
               }
             >
-              <option value="bank">은행권 · DSR 40%</option>
-              <option value="other">제2금융권 · DSR 50%</option>
+              <option value="bank">은행권 · DSR {credit.dsr.bank}%</option>
+              <option value="other">제2금융권 · DSR {credit.dsr.other}%</option>
             </select>
           </label>
           <label className="field">
@@ -264,6 +245,7 @@ export function Housing({
             </section>
             <section className="panel limitDetails">
               <Heading icon={Scale}>무엇이 한도를 결정하나요?</Heading>
+              <CreditStatus />
               <dl>
                 {r.limits.map((l) => (
                   <div key={l.label}>
@@ -367,12 +349,14 @@ export function Housing({
             있습니다. 자기자금은 매매가에서 대출한도를 뺀 금액으로
             취득세·중개보수는 별도입니다.
           </p>
+          <CreditDetails />
           <p>
             DTI는 신규·기존 주담대의 연간 원리금과 기타 대출의 연간 이자를
-            합산해 인정 연소득으로 나눕니다. 투기과열지구는 40%, 그 외
-            조정대상지역 아파트는 50%, 수도권 비규제지역 아파트는 60%를
-            적용합니다. 아파트에는 주상복합아파트도 포함됩니다. DTI 적용 대상 중
-            생애최초 우대를 선택하면 60%로 계산합니다.
+            합산해 인정 연소득으로 나눕니다. 투기과열지구는 {credit.dti.hot}%,
+            그 외 조정대상지역 아파트는 {credit.dti.regulated}%, 수도권
+            비규제지역 아파트는 {credit.dti.metro}%를 적용합니다. 아파트에는
+            주상복합아파트도 포함됩니다. DTI 적용 대상 중 생애최초 우대를
+            선택하면 {credit.dti.first}%로 계산합니다.
           </p>
           <p>
             DSR은 모든 대출의 연간 원리금을 인정 연소득으로 나눕니다. 스트레스
@@ -409,13 +393,7 @@ export function Housing({
             <a href={stressPolicy.fscSource} target="_blank" rel="noreferrer">
               금융위 · 스트레스 DSR 지역별·금리 유형별 적용 비율 (표 1·2)
             </a>
-            <a
-              href="https://www.korea.kr/multi/visualNewsView.do?newsId=148970085"
-              target="_blank"
-              rel="noreferrer"
-            >
-              금융위 · 2026년 생애최초 예외 인정
-            </a>
+            <CreditSources />
             <a href={zoneSource} target="_blank" rel="noreferrer">
               국토부 · 전체 지정 지역 목록
             </a>
@@ -433,27 +411,7 @@ export function Housing({
             >
               금융위 · 전입의무와 유예 요건
             </a>
-            <a
-              href="https://www.fsc.go.kr/no010101/78134"
-              target="_blank"
-              rel="noreferrer"
-            >
-              금융위 · 생애최초 우대 상한
-            </a>
-            <a
-              href="https://www.fsc.go.kr/po020201/85466"
-              target="_blank"
-              rel="noreferrer"
-            >
-              금융위 · 지역별 LTV·DSR·DTI 및 가격 상한
-            </a>
-            <a
-              href="https://www.law.go.kr/LSW/flDownload.do?flSeq=169824033#page=6"
-              target="_blank"
-              rel="noreferrer"
-            >
-              은행업감독규정 별표 6 · DTI 적용 대상 및 예외
-            </a>
+
             <a
               href="https://www.law.go.kr/LSW/flDownload.do?bylClsCd=200201&flSeq=168885429#page=8"
               target="_blank"

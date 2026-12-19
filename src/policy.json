@@ -57,5 +57,79 @@
         10
       ]
     }
+  },
+  "credit": {
+    "checkedAt": "2026-12-19T00:56:02.602Z",
+    "guidance": {
+      "id": 4918,
+      "from": "2026-08-31",
+      "through": "2027-02-28"
+    },
+    "laws": [
+      {
+        "revision": 2100000289822,
+        "from": "2026-12-16",
+        "file": 172714937
+      },
+      {
+        "revision": 2100000288080,
+        "from": "2026-11-09",
+        "file": 171830117
+      },
+      {
+        "revision": 2100000285618,
+        "from": "2026-10-02",
+        "file": 169812717
+      },
+      {
+        "revision": 2100000280806,
+        "from": "2026-06-17",
+        "file": 166230745
+      },
+      {
+        "revision": 2100000279156,
+        "from": "2026-05-06",
+        "file": 164197549
+      }
+    ],
+    "ltv": {
+      "ordinary": 70,
+      "regulated": 40,
+      "firstMetro": 70,
+      "firstLocal": 80
+    },
+    "dti": {
+      "hot": 40,
+      "regulated": 50,
+      "metro": 60,
+      "first": 60
+    },
+    "dsr": {
+      "bank": 40,
+      "other": 50
+    },
+    "bands": [
+      {
+        "through": 1500000000,
+        "amount": 600000000
+      },
+      {
+        "through": 2500000000,
+        "amount": 400000000
+      },
+      {
+        "through": null,
+        "amount": 200000000
+      }
+    ],
+    "first": {
+      "cap": 600000000,
+      "moveInMonths": 6,
+      "rights": true,
+      "youth": true,
+      "review": true,
+      "inherited": true,
+      "landPermit": true
+    }
   }
 }

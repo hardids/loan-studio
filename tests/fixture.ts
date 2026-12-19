@@ -6,7 +6,8 @@ import {
 } from "../src/stress.ts";
 
 // Fixed reference values keep the 2026 H2 examples independent of later notices.
-export const mortgage = (s: Mortgage) => calculate(s, notice.stress);
+export const mortgage = (s: Mortgage) =>
+  calculate(s, notice.stress, notice.credit);
 export const stressFor = (s: Mortgage) => price(s, notice.stress);
 export const withinStressWindow = (now: number) => inPeriod(now, notice.stress);
 export const regions = notice.zones;
