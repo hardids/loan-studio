@@ -106,16 +106,15 @@ function Impact({
 
 function HistoryBody({ home, plan }: { home: Mortgage; plan: string }) {
   const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      history.findIndex((item) => historyHash(item.at) === location.hash),
-    ),
+    historyRequested() && location.hash !== historyHash()
+      ? history.findIndex((item) => historyHash(item.at) === location.hash)
+      : 0,
   );
   const entry = history[index];
   const example = examples[index - history.length];
   const changes: Change[] = entry
     ? compareRules(entry.before, entry.after)
-    : example.rows;
+    : (example?.rows ?? []);
   return (
     <div className="historyBody">
       <div className="historyChoice">
@@ -125,6 +124,11 @@ function HistoryBody({ home, plan }: { home: Mortgage; plan: string }) {
             value={index}
             onChange={(e) => setIndex(Number(e.currentTarget.value))}
           >
+            {index < 0 && (
+              <option value={-1} disabled>
+                다른 변경 내역 선택
+              </option>
+            )}
             {history.length > 0 && (
               <optgroup label="자동 갱신 이력 · 한국 시간">
                 {history.map((revision, i) => (
@@ -151,45 +155,53 @@ function HistoryBody({ home, plan }: { home: Mortgage; plan: string }) {
           기록합니다.{" "}
           {entry
             ? "표시 시각은 계산기가 변경을 확인한 한국 시간입니다."
-            : "선택한 사례는 자동 기록을 시작하기 전의 금융위 발표입니다."}
+            : example &&
+              "선택한 사례는 자동 기록을 시작하기 전의 금융위 발표입니다."}
         </p>
       </div>
-      <div aria-live="polite">
-        {entry ? (
-          <Impact entry={entry} home={home} plan={plan} />
-        ) : (
-          <p className="historyNote">{example.note}</p>
-        )}
-        <table className="historyTable">
-          <caption>
-            {entry ? "직전 기준 대비 변경된 항목" : "금융위 발표 사례"} ·{" "}
-            {changes.length}건
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">항목</th>
-              <th scope="col">변경 전</th>
-              <th scope="col">변경 후</th>
-              <th scope="col">차이</th>
-            </tr>
-          </thead>
-          <tbody>
-            {changes.map((row) => (
-              <tr key={row.group + "-" + row.label}>
-                <th scope="row">
-                  <small>{row.group}</small>
-                  {row.label}
-                </th>
-                <td data-label="변경 전">{row.before}</td>
-                <td data-label="변경 후">{row.after}</td>
-                <td data-label="차이" className={row.direction}>
-                  {row.delta}
-                </td>
+      {index < 0 ? (
+        <p className="historyNote" role="status">
+          요청한 변경 이력을 찾을 수 없습니다. 목록에서 다른 내역을 선택해
+          주세요.
+        </p>
+      ) : (
+        <div aria-live="polite">
+          {entry ? (
+            <Impact entry={entry} home={home} plan={plan} />
+          ) : (
+            <p className="historyNote">{example.note}</p>
+          )}
+          <table className="historyTable">
+            <caption>
+              {entry ? "직전 기준 대비 변경된 항목" : "금융위 발표 사례"} ·{" "}
+              {changes.length}건
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">항목</th>
+                <th scope="col">변경 전</th>
+                <th scope="col">변경 후</th>
+                <th scope="col">차이</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {changes.map((row) => (
+                <tr key={row.group + "-" + row.label}>
+                  <th scope="row">
+                    <small>{row.group}</small>
+                    {row.label}
+                  </th>
+                  <td data-label="변경 전">{row.before}</td>
+                  <td data-label="변경 후">{row.after}</td>
+                  <td data-label="차이" className={row.direction}>
+                    {row.delta}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {changes.some((r) => r.group.startsWith("스트레스")) && (
         <p>
           혼합형·주기형의 구간은 고정 기간 또는 변경 주기가 5년 이상일 때 전체
@@ -199,11 +211,13 @@ function HistoryBody({ home, plan }: { home: Mortgage; plan: string }) {
       {entry ? (
         <Sources entry={entry} rows={changes} />
       ) : (
-        <div className="historyLinks">
-          <a href={example.url} target="_blank" rel="noreferrer">
-            금융위 발표 원문
-          </a>
-        </div>
+        example && (
+          <div className="historyLinks">
+            <a href={example.url} target="_blank" rel="noreferrer">
+              금융위 발표 원문
+            </a>
+          </div>
+        )
       )}
     </div>
   );

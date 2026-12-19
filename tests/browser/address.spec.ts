@@ -11,7 +11,7 @@ test("addresses and A/B case switches recalculate stress without carrying a bank
       body: `window.kakao={Postcode:class {
       constructor(options){this.options=options}
       embed(host){
-        for(const [sido,sigungu] of [["인천","연수구"],["부산","해운대구"],["경기","화성시"]]){
+        for(const [sido,sigungu] of [["인천","연수구"],["부산","해운대구"],["경기","화성시"],["서울","가상구"]]){
           const button=document.createElement("button");
           button.textContent=sigungu;
           button.onclick=()=>this.options.oncomplete({sido,sigungu,address:sido+" "+sigungu+" 테스트로"});
@@ -55,6 +55,11 @@ test("addresses and A/B case switches recalculate stress without carrying a bank
   await expect(eq).toContainText("+0.75%p");
   await page.getByRole("button", { name: "A안 수정" }).click();
   await expect(eq).toContainText("+1.2%p");
+  await choose("가상구");
+  await expect(page.locator(".addressField")).toContainText(
+    "주소의 행정구역을 확인할 수 없습니다",
+  );
+  await expect(page.locator(".homeSummary")).toHaveCount(0);
   await choose("화성시");
   await expect(eq).toHaveCount(0);
   await expect(page.locator(".homeSummary")).toHaveCount(0);

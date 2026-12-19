@@ -22,6 +22,25 @@ async function fits(page: Page) {
   ).toBe(true);
 }
 
+test("an unknown history link never substitutes an example, including in-page navigation", async ({
+  page,
+}) => {
+  await use2026H2({ page });
+  await page.goto("/#policy-history-2026-12-01T00:00:00Z");
+  const box = page.locator(".policyHistory");
+  await expect(box).toContainText("요청한 변경 이력을 찾을 수 없습니다");
+  await expect(
+    box.locator(".historyTable,.historyLinks,.historyImpact"),
+  ).toHaveCount(0);
+  await fits(page);
+  await box.getByRole("combobox").selectOption("0");
+  await expect(box.locator(".historyTable")).toBeVisible();
+  await page.getByRole("button", { name: "대출 계산", exact: true }).click();
+  await page.goto("/#policy-history-unknown");
+  await expect(box).toContainText("요청한 변경 이력을 찾을 수 없습니다");
+  await page.goto("/#policy-history");
+  await expect(box.locator(".historyTable")).toBeVisible();
+});
 test("past FSC cases stay separate from automatic revisions and do not replace active rates", async ({
   page,
 }) => {
@@ -89,6 +108,14 @@ test("two saved revisions show the earlier values and live A/B impact at the sam
   await expect(box.getByRole("combobox")).toHaveValue("1");
   await expect(box.locator(".historyTable")).toBeVisible();
   await expect(box).toContainText("−1억 원");
+  await page.goto("/#policy-history-2026-12-19T10:00:00Z");
+  await expect(box).toContainText("요청한 변경 이력을 찾을 수 없습니다");
+  await expect(
+    box.locator(".historyTable,.historyImpact,.historyLinks"),
+  ).toHaveCount(0);
+  await page.goto("/#policy-history");
+  await expect(box.getByRole("combobox")).toHaveValue("0");
+  await expect(box.locator(".historyTable")).toBeVisible();
   await box.locator("summary").click();
   await expect(box.locator(".historyTable")).not.toBeVisible();
 });

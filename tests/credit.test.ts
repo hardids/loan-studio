@@ -37,6 +37,11 @@ function annex(index: number) {
 }
 const instruction = [
   "주택담보대출에 대한 리스크관리 기준",
+  "(4) 생애최초 요건 합리화 관련",
+  "□ (적용대상) 주택을 구입하기 위한 목적으로 주택담보대출을 받는 全 금융권(새마을금고 포함)의 가계차주",
+  "ㅇ (주택구입목적) 소유권보존등기 또는 소유권이전등기일로부터 3개월 이내에 그 주택에 대해 실행된 대출뿐만 아니라,",
+  "- 분양주택에 대한 중도금·잔금대출과 재건축·재개발주택에 대한 이주비대출, 추가분담금에 대한 중도금·잔금대출 포함",
+  "□ (규제내용)",
   "금융회사는 차주의 생애최초주택구매자 해당 여부를 심사 시 세대 구성원 전원의 주택 소유 이력이 없음을 확인한다.",
   "나｢가계부채 관리방안｣",
   "온라인투자연계금융업 주택가격(시가) 3억원이하 3억원초과 주담대최대한도 2억원 1억원※",
@@ -184,6 +189,67 @@ test("the regulator listing uses active notices and rejects untrusted links or m
   );
 });
 
+test("the complete eligibility section, including scope, examples and the PDF footer, must be understood", () => {
+  const actual = instruction.replace(
+    "이력이 없음을 확인한다.",
+    [
+      "이력(분양권 및 재건축 또는 재개발 지분 등 포함)이 없음을 확인하되,",
+      "ㅇ 차주가 ｢청년미래보금자리론｣ 대출을 취급하여 구입한 주택이 있는 경우 해당 주택의 소유이력 예외 인정이 가능하며,",
+      "ㅇ 그 외 불가피한 사유*가 있는 경우, 금융회사 여신심사위원회 심사를 거쳐 주택소유이력의 예외 인정이 가능",
+      "* (예) 미성년 당시 주택 지분 상속 등",
+      "fsc0703/2026-08-28 10:01/문서보안을생활화합시다. -5-",
+    ].join("\n"),
+  );
+  // The effective-date section also mentions the same title before the next plan.
+  const result = parseGuidance(actual + " 나｢가계부채 관리방안｣", today).first;
+  assert.deepEqual(
+    [result.rights, result.youth, result.review, result.inherited],
+    [true, true, true, true],
+  );
+  assert.equal(
+    parseGuidance(
+      actual.replace("* (예) 미성년 당시 주택 지분 상속 등", ""),
+      today,
+    ).first.inherited,
+    false,
+  );
+  for (const altered of [
+    actual.replace("가계차주", "기혼 가계차주"),
+    actual.replace("해당 주택의", "2년 이상 거주한 해당 주택의"),
+    actual.replace("상속 등", "상속 등. 만 39세 이하만 가능"),
+    actual.replace("-5-", "-5- 추가 조건 적용"),
+    actual.replace("없음을", "있음을"),
+  ])
+    assert.throws(() => parseGuidance(altered, today), /생애최초/);
+});
+test("new eligibility clauses cannot be silently recorded as a successful guidance update", async () => {
+  for (const phrase of [
+    "단, 차주가 만 39세 이하인 경우로 한정한다.",
+    "기혼자에 한하여 적용한다.",
+    "주택을 2년 이상 보유해야 한다.",
+    "소득 1억원 미만에 적용한다.",
+  ]) {
+    const candidate = instruction.replace("확인한다.", "확인한다. " + phrase);
+    const result = await checkPolicy(history, {
+      now,
+      record: true,
+      get: async () => {
+        throw new Error("offline");
+      },
+      creditReader: async () => {
+        const { guidance, editions } = amended();
+        guidance.source = { ...guidance.source, id: guidance.source.id + 1 };
+        guidance.values = parseGuidance(candidate, today);
+        return combineCredit(guidance, editions, reference);
+      },
+    });
+    assert.ok(result.failedSections.includes("credit"), phrase);
+    assert.match(result.errors.join(" "), /생애최초/);
+    assert.deepEqual(result.next.credit, reference);
+    assert.deepEqual(result.next.history, history.history);
+    assert.deepEqual(result.changes, []);
+  }
+});
 test("inconsistent lender groups and superseded guidance fail closed", () => {
   for (const mutate of [
     (x: ReturnType<typeof amended>) => x.editions[3].values.dsr++,

@@ -145,6 +145,54 @@ function checkStart(body, pattern, today) {
   ensure(calendar(start) <= today, "세부 조치 시행일 미도래");
 }
 
+// Read the entire eligibility section. A new qualifier must not disappear just
+// because the percentages and the already supported exceptions still match.
+function firstEligibility(body) {
+  const [section] = one(
+    body,
+    /\(\d+\)생애최초요건합리화관련(.{1,900}?)나[｢「]가계부채관리방안[｣」]/,
+    "생애최초 인정 요건",
+  );
+  const scope =
+    "□(적용대상)주택을구입하기위한목적으로주택담보대출을받는全금융권(새마을금고포함)의가계차주" +
+    "ㅇ(주택구입목적)소유권보존등기또는소유권이전등기일로부터3개월이내에그주택에대해실행된대출뿐만아니라," +
+    "-분양주택에대한중도금·잔금대출과재건축·재개발주택에대한이주비대출,추가분담금에대한중도금·잔금대출포함" +
+    "□(규제내용)금융회사는차주의생애최초주택구매자해당여부를심사시세대구성원전원의주택소유이력";
+  ensure(section.startsWith(scope), "생애최초 적용 대상 또는 심사 기준 변경");
+  const conditions = section
+    .slice(scope.length)
+    .replace(
+      /fsc\d+\/\d{4}-\d\d-\d{4}:\d\d\/문서보안을생활화합시다\.-\d+-$/,
+      "",
+    )
+    .replace(/[「」]/g, (mark) => (mark === "「" ? "｢" : "｣"));
+  const rights = "(분양권및재건축또는재개발지분등포함)";
+  const youth =
+    "ㅇ차주가｢청년미래보금자리론｣대출을취급하여구입한주택이있는경우해당주택의소유이력예외인정이가능";
+  const review =
+    "불가피한사유*가있는경우,금융회사여신심사위원회심사를거쳐주택소유이력의예외인정이가능";
+  const inherited = "*(예)미성년당시주택지분상속등";
+  const hasRights = conditions.startsWith(rights);
+  const rule = (
+    hasRights ? conditions.slice(rights.length) : conditions
+  ).replace(/\.$/, "");
+  const exceptions = "이없음을확인하되,";
+  const hasYouth = rule.startsWith(exceptions + youth);
+  const withReview =
+    exceptions + (hasYouth ? youth + "하며,ㅇ그외" : "ㅇ") + review;
+  const hasReview = rule === withReview || rule === withReview + inherited;
+  ensure(
+    rule === "이없음을확인한다" || rule === exceptions + youth || hasReview,
+    "생애최초 자격 요건 변경 · 원문 검토 필요",
+  );
+  return {
+    rights: hasRights,
+    youth: hasYouth,
+    review: hasReview,
+    inherited: rule.endsWith(inherited),
+  };
+}
+
 export function parseGuidance(text, today) {
   const body = compact(text).replace(/[‘’]/g, "'").replace(/‧/g, "·");
   ensure(
@@ -189,35 +237,7 @@ export function parseGuidance(text, today) {
     "전입의무",
   );
   ensure(+months >= 1 && +months <= 60, "전입 기한 범위 확인 필요");
-  const [conditions] = one(
-    body,
-    /금융회사는차주의생애최초주택구매자해당여부를심사시세대구성원전원의주택소유이력(.{1,360}?)가계부채관리방안/,
-    "생애최초 인정 요건",
-  );
-  ensure(
-    /^(?:\(분양권및재건축또는재개발지분등포함\))?이없음을확인/.test(
-      conditions,
-    ) && !/소득|시가|억원|무주택기간|자산/.test(conditions),
-    "생애최초 자격 요건 변경",
-  );
-  const youth = conditions.includes("청년미래보금자리론");
-  const review = conditions.includes("불가피한사유");
-  ensure(
-    !youth || conditions.includes("해당주택의소유이력예외인정이가능"),
-    "청년 상품 예외 변경",
-  );
-  ensure(
-    !review ||
-      conditions.includes(
-        "여신심사위원회심사를거쳐주택소유이력의예외인정이가능",
-      ),
-    "여신심사 예외 변경",
-  );
-  ensure(
-    (conditions.match(/예외인정/g) ?? []).length ===
-      Number(youth) + Number(review),
-    "미지원 생애최초 예외",
-  );
+  const eligibility = firstEligibility(body);
   const landPermit = body.match(
     /토지거래허가대상주택매입을위해주택담보대출을실행하는경우에는전입의무미적용\('([\d.]+)일이후대출신청분부터적용\)/,
   );
@@ -233,10 +253,7 @@ export function parseGuidance(text, today) {
     bands: parseBands(labels, values),
     first: {
       moveInMonths: +months,
-      rights: conditions.includes("분양권및재건축또는재개발지분등포함"),
-      youth,
-      review,
-      inherited: review && conditions.includes("미성년당시주택지분상속"),
+      ...eligibility,
       landPermit: landPermit ? calendar(landPermit[1]) <= today : false,
     },
   };

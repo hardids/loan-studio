@@ -2,6 +2,42 @@ import { test, expect } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
+test("A/B keeps fractional rates and nonzero differences in both directions", async ({
+  page,
+}) => {
+  await page.locator("#amount").fill("300000000");
+  await page.getByLabel("전체 대출기간").fill("360");
+  const rate = page.getByLabel("연 금리").first();
+  await rate.fill("3.75");
+  await page.getByRole("button", { name: "비교안 추가" }).click();
+  const cells = page
+    .locator("#compare-results tr")
+    .filter({ hasText: "연 금리" })
+    .locator("td");
+  for (const [b, delta] of [
+    ["3.7501", "+0.0001%p"],
+    ["3.7499999", "−0.0000001%p"],
+    ["3.75", "동일"],
+  ]) {
+    await rate.fill(b);
+    await expect(cells).toHaveText(["3.75%", b + "%", delta]);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+});
+test("bullet loan displays the half-won interest rounded on every monthly payment", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "만기일시", exact: true }).click();
+  await page.locator("#amount").fill("100010000");
+  await page.getByLabel("전체 대출기간").fill("12");
+  await page.getByLabel("연 금리").fill("4.02");
+  await expect(page.locator(".heroValue")).toHaveText("335,034원");
+  await expect(page.locator(".summary")).toContainText("4,020,408원");
+});
 test("clearing and retyping a prepayment preserves focus and all digits", async ({
   page,
 }) => {

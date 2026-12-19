@@ -7,9 +7,11 @@ import {
 } from "./policyRules.ts";
 import { guidancePage, lawPdf, supervisors } from "./creditSources.ts";
 import { korean } from "./loan.ts";
+import { absoluteDifference, fmt } from "./decimal.ts";
 import type { CreditRules } from "./credit.ts";
 import type { StressRules } from "./stress.ts";
 import type { zones } from "./address.ts";
+import { districtDesignations } from "./districts.ts";
 
 export type Rules = {
   zones: typeof zones;
@@ -68,33 +70,29 @@ export function numericChange(
   newValue: number,
   unit: string,
 ): Change {
-  const difference = Number((newValue - oldValue).toFixed(6));
   const format = (value: number) =>
-    unit === "원" ? korean(value) : value + unit;
+    unit === "원" ? korean(value) : fmt(value) + unit;
   return {
     group,
     label,
     before: format(oldValue),
     after: format(newValue),
     delta:
-      difference === 0
+      newValue === oldValue
         ? "동일"
-        : (difference > 0 ? "+" : "−") +
-          (unit === "%"
-            ? Math.abs(difference) + "%p"
-            : format(Math.abs(difference))),
-    direction: difference === 0 ? undefined : difference > 0 ? "up" : "down",
+        : (newValue > oldValue ? "+" : "−") +
+          (unit === "원"
+            ? korean(Math.abs(newValue - oldValue))
+            : absoluteDifference(oldValue, newValue) +
+              (unit === "%" ? "%p" : unit)),
+    direction:
+      newValue === oldValue ? undefined : newValue > oldValue ? "up" : "down",
   };
 }
 
-function designation(key: string, list: Rules["zones"]) {
-  const covers = (area: string) => area === key || key.startsWith(area + " ");
-  if (list.hot.some(covers)) return "투기과열지구";
-  if (list.regulated.some(covers)) return "조정대상지역";
-  if (
-    [...list.hot, ...list.regulated].some((area) => area.startsWith(key + " "))
-  )
-    return "일부 지정";
+function designation(type: "hot" | "regulated" | undefined) {
+  if (type === "hot") return "투기과열지구";
+  if (type === "regulated") return "조정대상지역";
   return "비규제지역";
 }
 
@@ -134,12 +132,12 @@ export function compareRules(before: Rules, after: Rules) {
   function add(group: string, label: string, a: number, b: number, unit = "%") {
     if (a !== b) changes.push(numericChange(group, label, a, b, unit));
   }
-  const keys = new Set(
-    [before, after].flatMap((p) => [...p.zones.hot, ...p.zones.regulated]),
-  );
+  const previous = districtDesignations(before.zones);
+  const current = districtDesignations(after.zones);
+  const keys = new Set([...previous.keys(), ...current.keys()]);
   for (const key of [...keys].sort()) {
-    const a = designation(key, before.zones),
-      b = designation(key, after.zones);
+    const a = designation(previous.get(key)),
+      b = designation(current.get(key));
     if (a === b) continue;
     changes.push({
       group: "규제지역",

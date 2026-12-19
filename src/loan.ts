@@ -1,3 +1,6 @@
+import { fmt, roundedCharge } from "./decimal.ts";
+export { fmt };
+
 export type Method = "annuity" | "principal" | "bullet";
 export const methods: Record<Method, string> = {
   annuity: "원리금균등",
@@ -42,7 +45,6 @@ export type Row = {
   balance: number;
   rate: number;
 };
-export const fmt = (n: number) => n.toLocaleString("ko-KR");
 export const won = (n: number) => fmt(n) + "원";
 export function korean(n: number) {
   if (!Number.isFinite(n)) return "—";
@@ -114,17 +116,16 @@ export function validate(s: Loan): Errors {
   }
   return e;
 }
-const interestOf = (balance: number, rate: number) =>
-  Math.round((balance * rate) / 1200);
+type Interest = (balance: number) => number;
 // A fixed whole-won payment is feasible if it retires the balance by maturity.
 function affordable(
   balance: number,
-  rate: number,
+  interestOf: Interest,
   months: number,
   payment: number,
 ) {
   for (let i = 0; i < months && balance > 0; i++) {
-    const principal = payment - interestOf(balance, rate);
+    const principal = payment - interestOf(balance);
     if (principal <= 0) return false;
     balance -= principal;
   }
@@ -137,21 +138,22 @@ export function budgetPrincipal(payment: number, rate: number, months: number) {
     !valid(months, 1, MAX_MONTHS, true)
   )
     return 0;
+  const interestOf = roundedCharge(rate, 1200);
   let lo = 0,
     hi = Math.min(LIMIT, payment * months);
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (affordable(mid, rate, months, payment)) lo = mid;
+    if (affordable(mid, interestOf, months, payment)) lo = mid;
     else hi = mid - 1;
   }
   return lo;
 }
-function installment(balance: number, rate: number, months: number) {
+function installment(balance: number, interestOf: Interest, months: number) {
   let lo = Math.ceil(balance / months),
-    hi = balance + interestOf(balance, rate);
+    hi = balance + interestOf(balance);
   while (lo < hi) {
     const mid = Math.floor((lo + hi) / 2);
-    if (affordable(balance, rate, months, mid)) hi = mid;
+    if (affordable(balance, interestOf, months, mid)) hi = mid;
     else lo = mid + 1;
   }
   return lo;
@@ -168,6 +170,7 @@ export function schedule(s: Loan) {
   const rows: Row[] = [];
   let balance = s.amount,
     rate = s.rate,
+    interestOf = roundedCharge(rate, 1200),
     due = 0,
     end = s.months,
     reprice = true;
@@ -175,12 +178,13 @@ export function schedule(s: Loan) {
   for (let month = 1; month <= end && balance > 0; month++) {
     if (s.change?.month === month) {
       rate = s.change.rate;
+      interestOf = roundedCharge(rate, 1200);
       reprice = true;
     }
     const left = end - month + 1;
-    const interest = interestOf(balance, rate);
+    const interest = interestOf(balance);
     if (month > grace && reprice) {
-      if (s.method === "annuity") due = installment(balance, rate, left);
+      if (s.method === "annuity") due = installment(balance, interestOf, left);
       if (s.method === "principal") due = Math.floor(balance / left);
       reprice = false;
     }
@@ -198,13 +202,13 @@ export function schedule(s: Loan) {
     if (s.extra?.month === month && balance > 0) {
       const x = s.extra;
       extra = x.full ? balance : Math.min(balance, x.amount);
-      fee = x.feeMode === "rate" ? Math.round((extra * x.fee) / 100) : x.fee;
+      fee = x.feeMode === "rate" ? roundedCharge(x.fee, 100)(extra) : x.fee;
       balance -= extra;
       if (balance && x.shorten && canShorten(s)) {
         let projected = balance,
           count = 0;
         while (projected > 0 && count < end - month) {
-          projected -= due - interestOf(projected, rate);
+          projected -= due - interestOf(projected);
           count++;
         }
         end = month + count;

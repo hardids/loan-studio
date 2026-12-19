@@ -1,7 +1,7 @@
 import { Housing } from "./Housing";
 import { HistoryPanel, historyRequested } from "./HistoryPanel";
 import { homeExample, type Mortgage } from "./mortgage";
-import { StrictMode, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BookOpen, CopyPlus, NotebookPen, Wallet, Coins } from "lucide-react";
 import { Inputs, Field, DEFAULT_RANGE } from "./Inputs";
@@ -94,6 +94,16 @@ function App() {
     B: { ...homeExample },
   });
   const [ranges, setRanges] = useState({ A: DEFAULT_RANGE, B: DEFAULT_RANGE });
+  const [historyRequest, setHistoryRequest] = useState(0);
+  useEffect(() => {
+    function openHistory() {
+      if (!historyRequested()) return;
+      setPage("home");
+      setHistoryRequest((n) => n + 1);
+    }
+    window.addEventListener("hashchange", openHistory);
+    return () => window.removeEventListener("hashchange", openHistory);
+  }, []);
   const current = active === "B" && b ? b : a;
   const ar = evaluate(a),
     br = b ? evaluate(b) : null;
@@ -191,6 +201,7 @@ function App() {
         )}
         {page === "home" && (
           <HistoryPanel
+            key={historyRequest}
             home={homes[active]}
             plan={b ? active + "안" : "내 조건"}
           />

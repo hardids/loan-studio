@@ -1,6 +1,10 @@
 import { parse } from "parse5";
 import { premium, provinceOf } from "../src/policyRules.ts";
-import { validGyeonggi } from "../src/address.ts";
+import {
+  districtKeys,
+  districtDesignations,
+  validProvinceCount,
+} from "../src/districts.ts";
 
 import {
   ensure,
@@ -27,8 +31,8 @@ function parseDistricts(text) {
   const [, , names, count] = parts;
   if (/^전\s*(?:지역|역)$/.test(names)) {
     ensure(
-      province !== "서울" || Number(count) === 25,
-      "서울 전역 자치구 수 변경",
+      validProvinceCount(province, Number(count)),
+      "시도 전역 시군구 수 변경",
     );
     return [province];
   }
@@ -43,8 +47,7 @@ function parseDistricts(text) {
       const district =
         index && city && /^[가-힣]+구$/.test(name) ? city + " " + name : name;
       ensure(
-        /^[가-힣]{1,10}[시군구](?: [가-힣]{1,10}구)?$/.test(district) &&
-          (province !== "경기" || validGyeonggi(district, true)),
+        districtKeys(province + " " + district).length > 0,
         "시군구 미만 또는 미지원 행정구역",
       );
       result.push(province + " " + district);
@@ -88,7 +91,7 @@ export function parseZones(html) {
     for (const item of list) result[key].push(...parseDistricts(content(item)));
   }
   for (const values of Object.values(result)) {
-    ensure(new Set(values).size === values.length, "국토부 중복 지역");
+    validateDistricts(values);
     values.sort();
   }
   // A district in both lists uses the stricter designation.
@@ -98,32 +101,51 @@ export function parseZones(html) {
   return result;
 }
 
+function validateDistricts(values) {
+  const seen = new Set();
+  for (const area of values) {
+    const keys = districtKeys(area);
+    ensure(keys.length, "등록되지 않은 시군구 확인 필요");
+    for (const key of keys) {
+      ensure(!seen.has(key), "국토부 중복 지역");
+      seen.add(key);
+    }
+  }
+}
+
 export function validateZoneChange(before, next) {
-  const entries = (list) => [
-    ...list.hot.map((x) => "hot " + x),
-    ...list.regulated.map((x) => "regulated " + x),
-  ];
-  const a = entries(before),
-    b = entries(next);
-  const removed = a.filter((x) => !b.includes(x));
-  const added = b.filter((x) => !a.includes(x));
+  for (const list of [before, next]) {
+    validateDistricts(list.hot);
+    validateDistricts(list.regulated);
+  }
+  const a = districtDesignations(before);
+  const b = districtDesignations(next);
+  const difference = (from, to) =>
+    [...from].filter(([key, type]) => to.get(key) !== type);
+  const removed = difference(a, b);
+  const added = difference(b, a);
   ensure(
-    b.length &&
-      removed.length <= Math.max(2, a.length / 2) &&
-      added.length <= 30,
+    b.size && removed.length <= Math.max(2, a.size / 2) && added.length <= 30,
     "대규모 지정 변경 또는 목록 누락 확인 필요",
   );
-  ensure(
-    ![...before.hot, ...before.regulated].some(
-      (x) =>
-        !x.includes(" ") &&
-        ![...next.hot, ...next.regulated].some(
-          (y) => y === x || y.startsWith(x + " "),
-        ),
-    ),
-    "시도 전체 지정 누락 확인 필요",
+  // A long national list must not mask the loss of a single province or city.
+  const parents = new Set(
+    [...a.keys()].flatMap((key) => {
+      const [province, city, ward] = key.split(" ");
+      return ward ? [province, province + " " + city] : [province];
+    }),
   );
-  return { added, removed };
+  for (const area of parents) {
+    const keys = districtKeys(area).filter((key) => a.has(key));
+    const lost = keys.filter((key) => a.get(key) !== b.get(key)).length;
+    const full = keys.length === districtKeys(area).length;
+    ensure(
+      lost <= (full ? keys.length / 2 : Math.max(2, keys.length / 2)),
+      "시도 또는 시군구 지정 누락 확인 필요",
+    );
+  }
+  const label = ([key, type]) => type + " " + key;
+  return { added: added.map(label), removed: removed.map(label) };
 }
 
 // Only accept numeric release IDs. Never follow page-supplied URLs.

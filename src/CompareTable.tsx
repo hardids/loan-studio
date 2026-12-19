@@ -1,4 +1,5 @@
 import { fmt } from "./loan";
+import { absoluteDifference } from "./decimal";
 export type CompareRow = { label: string; a: string; b: string; delta: string };
 export function numeric(
   label: string,
@@ -7,13 +8,14 @@ export function numeric(
   unit = "원",
   deltaUnit = unit,
 ): CompareRow {
-  const d = Number((b - a).toFixed(6));
   return {
     label,
     a: fmt(a) + unit,
     b: fmt(b) + unit,
     delta:
-      d === 0 ? "동일" : (d > 0 ? "+" : "−") + fmt(Math.abs(d)) + deltaUnit,
+      a === b
+        ? "동일"
+        : (b > a ? "+" : "−") + absoluteDifference(a, b) + deltaUnit,
   };
 }
 export function category(label: string, a: string, b: string): CompareRow {

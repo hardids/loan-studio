@@ -7,6 +7,7 @@ import {
   totals,
   budgetPrincipal,
   evaluate,
+  fmt,
   validate,
   type Loan,
   type Extra,
@@ -20,6 +21,54 @@ const extra: Extra = {
   fee: 1,
   shorten: false,
 };
+test("format fractional rates without rounding small differences to zero", () => {
+  assert.equal(fmt(3.7501), "3.7501");
+  assert.equal(fmt(1e-7), "0.0000001");
+  assert.equal(fmt(1234567), "1,234,567");
+});
+test("half-won interest rounds up exactly, including repricing and the budget boundary", () => {
+  const amount = 100_010_000;
+  const loan: Loan = { ...initial, amount, rate: 4.02, method: "bullet" };
+  const rows = schedule(loan);
+  assert.ok(rows.every((r) => r.interest === 335_034));
+  assert.equal(totals(rows).interest, 4_020_408);
+  assert.equal(schedule({ ...loan, amount: amount - 1 })[0].interest, 335_033);
+  assert.equal(schedule({ ...loan, amount: amount + 1 })[0].interest, 335_034);
+  assert.equal(
+    schedule({ ...loan, rate: 0, change: { month: 3, rate: 4.02 } })[2]
+      .interest,
+    335_034,
+  );
+  assert.equal(budgetPrincipal(amount + 335_033, 4.02, 1), amount - 1);
+  assert.equal(budgetPrincipal(amount + 335_034, 4.02, 1), amount);
+  const withFee = schedule({
+    ...loan,
+    extra: { ...extra, amount: 2500, fee: 4.02 },
+  });
+  assert.equal(withFee[extra.month - 1].fee, 101);
+});
+test("all repayment methods agree with integer basis point calculations across the schedule", () => {
+  for (const method of ["annuity", "principal", "bullet"] as const) {
+    for (const points of [1, 201, 402, 583, 9999]) {
+      let balance = 999_999_990_000;
+      const rows = schedule({
+        ...initial,
+        amount: balance,
+        method,
+        months: 360,
+        rate: points / 100,
+      });
+      for (const row of rows) {
+        const product = BigInt(balance) * BigInt(points);
+        const expected =
+          product / 120000n + (product % 120000n >= 60000n ? 1n : 0n);
+        assert.equal(row.interest, Number(expected));
+        balance -= row.principal;
+      }
+      assert.equal(balance, 0);
+    }
+  }
+});
 test("interest-free schedule", () => {
   const rows = schedule({ ...initial, amount: 12000000, rate: 0 });
   assert.equal(rows.length, 12);

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveArea } from "../src/address.ts";
+import { districtKeys } from "../src/districts.ts";
+import { provinceOf } from "../src/policyRules.ts";
 import { regions, mortgage } from "./fixture.ts";
 import { homeExample } from "../src/mortgage.ts";
 test("MOLIT designation boundaries, including July 2026 additions", () => {
@@ -41,6 +43,64 @@ test("MOLIT designation boundaries, including July 2026 additions", () => {
   assert.equal(region("경기", "화성시"), null);
   assert.equal(region("경기", "수원시 미확인구"), null);
   assert.equal(region("미상", "기흥구"), null);
+  assert.equal(region("서울", "가상구"), null);
+  assert.equal(region("서울", ""), null);
+  assert.equal(region("부산", "강남구"), null);
+  assert.equal(region("인천", "검단구"), "metro");
+  assert.equal(region("충북", "청주시"), null);
+  assert.equal(region("충청북도", "청주시 상당구"), "local");
+  assert.equal(region("전남광주통합특별시", "광산구"), "local");
+  assert.equal(region("세종특별자치시", ""), "local");
+  assert.equal(region("세종", "가상구"), null);
+});
+test("each province expands to the distinct address units in the 2026-12-19 MOIS directory", () => {
+  // Exclude parent cities when listed wards are also present. Sejong has no ward.
+  const counts = {
+    서울특별시: 25,
+    전남광주통합특별시: 27,
+    부산광역시: 16,
+    대구광역시: 9,
+    인천광역시: 11,
+    대전광역시: 5,
+    울산광역시: 5,
+    경기도: 47,
+    충청북도: 14,
+    충청남도: 16,
+    경상북도: 23,
+    경상남도: 22,
+    제주특별자치도: 2,
+    강원특별자치도: 18,
+    전북특별자치도: 15,
+    세종특별자치시: 1,
+  };
+  for (const [sido, count] of Object.entries(counts)) {
+    const province = provinceOf(sido)!;
+    const keys = districtKeys(province);
+    assert.equal(keys.length, count, sido);
+    assert.equal(new Set(keys).size, count, sido);
+    for (const key of keys) {
+      const sigungu = key.slice(province.length).trim();
+      const address = { address: key, sido, sigungu };
+      assert.equal(
+        resolveArea(address, { hot: [province], regulated: [key] }),
+        "hot",
+        key,
+      );
+      assert.equal(
+        resolveArea(address, { hot: [], regulated: [key] }),
+        "regulated",
+        key,
+      );
+    }
+  }
+  assert.deepEqual(
+    districtKeys("광주 광산구"),
+    districtKeys("전남광주 광산구"),
+  );
+  assert.deepEqual(
+    districtKeys("전남 여수시"),
+    districtKeys("전남광주 여수시"),
+  );
 });
 test("default area, unresolved address and first purchase price ceiling", () => {
   assert.equal(homeExample.area, "hot");

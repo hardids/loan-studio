@@ -3,6 +3,7 @@ import test from "node:test";
 import notice from "./fixtures/2026h2.json" with { type: "json" };
 import current from "../src/policy.json" with { type: "json" };
 import { resolveArea } from "../src/address.ts";
+import { districtDesignations } from "../src/districts.ts";
 import { homeExample, mortgage } from "../src/mortgage.ts";
 import {
   bankSource,
@@ -181,10 +182,102 @@ test("a new designation or release changes the matching district only", async ()
   ).result!;
   assert.deepEqual([limits.ltv, limits.dti, limits.stress], [40, 50, 3]);
 });
+test("an invented district or a truncated whole-province notice cannot change the last verified limit", async () => {
+  for (const text of ["가상구(1개 지역)", "강남구(1개 지역)"]) {
+    const result = await checkPolicy(notice, {
+      now,
+      record: true,
+      get: sources({
+        [zoneSource]: region.replace("전 지역(25개 자치구)", text),
+      }),
+    });
+    assert.deepEqual(result.failedSections, ["zones"]);
+    assert.deepEqual(result.next.zones, notice.zones);
+    assert.deepEqual(result.next.history, notice.history);
+    assert.deepEqual(result.changes, []);
+    const area = resolveArea(
+      { sido: "서울", sigungu: "마포구", address: "서울 마포구" },
+      result.next.zones,
+    );
+    assert.equal(area, "hot");
+    assert.equal(
+      mortgage(
+        {
+          ...homeExample,
+          area: area!,
+          price: 8e8,
+          income: 15e7,
+          first: false,
+          rateType: "fixed",
+        },
+        notice.stress,
+        notice.credit,
+      ).result?.amount,
+      320_000_000,
+    );
+  }
+});
+test("whole provinces and cities are compared by district, with no false change on relisting", async () => {
+  const wards =
+    "종로구 중구 용산구 성동구 광진구 동대문구 중랑구 성북구 강북구 도봉구 노원구 은평구 서대문구 양천구 강서구 구로구 금천구 영등포구 동작구 관악구 서초구 강남구 송파구 강동구 마포구".split(
+      " ",
+    );
+  const listed = (n: number) =>
+    region.replace(
+      "전 지역(25개 자치구)",
+      wards.slice(0, n).join(", ") + "(" + n + "개 자치구)",
+    );
+  assert.deepEqual(validateZoneChange(notice.zones, parseZones(listed(25))), {
+    added: [],
+    removed: [],
+  });
+  const same = await checkPolicy(notice, {
+    now,
+    get: sources({ [zoneSource]: listed(25) }),
+  });
+  assert.deepEqual(same.errors, []);
+  assert.deepEqual(same.changes, []);
+  const changed = await checkPolicy(notice, {
+    now,
+    get: sources({ [zoneSource]: listed(24) }),
+  });
+  assert.deepEqual(changed.errors, []);
+  assert.equal(changed.changes.length, 1);
+  assert.equal(changed.changes[0].label, "서울 마포구");
+  assert.equal(changed.changes[0].delta, "지정 해제");
+  const whole = parseZones(
+    region
+      .replace("성남시 분당구·수정구·중원구", "성남시")
+      .replace("15개", "13개"),
+  );
+  assert.deepEqual(validateZoneChange(notice.zones, whole), {
+    added: [],
+    removed: [],
+  });
+  assert.throws(() =>
+    validateZoneChange(
+      { ...notice.zones, regulated: ["대전"] },
+      { ...notice.zones, regulated: ["대전 유성구"] },
+    ),
+  );
+  assert.throws(() =>
+    validateZoneChange(notice.zones, {
+      ...notice.zones,
+      regulated: ["서울 가상구"],
+    }),
+  );
+});
 test("reject empty, truncated, partial, duplicate and unsupported region lists", () => {
   for (const input of [
     "",
     region.replace("15개", "16개"),
+    region.replace("전 지역(25개 자치구)", "가상구(1개 지역)"),
+    region.replace("(서울) 전 지역(25개 자치구)", "(부산) 전역(15개 지역)"),
+    region.replace(
+      "(서울) 전 지역(25개 자치구)",
+      "(충북) 청주시 미상구(1개 지역)",
+    ),
+    region.replace("구리시", "성남시"),
     region.replace("구리시", "광명시"),
     region.replace("광명시", "광명시 일부"),
     region.replace("동탄구", "동탄동"),
@@ -267,13 +360,15 @@ test("bad upstream responses keep the affected section unchanged and flag review
 });
 test("the checked-in dataset drives the production loan calculator", () => {
   const { zones, stress } = current;
-  for (const key of [...zones.hot, ...zones.regulated]) {
+  assert.deepEqual(validateZoneChange(zones, zones), {
+    added: [],
+    removed: [],
+  });
+  for (const [key, expected] of districtDesignations(zones)) {
     const [sido, ...parts] = key.split(" ");
     const sigungu = parts.join(" ");
-    if (sido === "경기" && !sigungu.includes(" ")) continue;
-    if (!sigungu) continue;
     const resolved = resolveArea({ address: key, sido, sigungu });
-    assert.ok(resolved === "hot" || resolved === "regulated");
+    assert.equal(resolved, expected, key);
   }
   for (const area of ["hot", "local"] as const) {
     const rule = area === "hot" ? stress.capital : stress.local;
