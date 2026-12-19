@@ -23,9 +23,13 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
     outputs:
       changed: ${{ steps.sync.outputs.changed }}
       review: ${{ steps.sync.outputs.review }}
+      sections: ${{ steps.sync.outputs.sections }}
       publish: ${{ steps.pages.outcome == 'success' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,9 +44,15 @@ jobs:
         if: github.event_name != 'push'
         id: sync
         run: npm run policy:update -- --defer-review ${{ inputs.record_check && '--record' || '' }}
+      - name: Check whether a previous alert requires a fresh deployment
+        if: github.event_name == 'schedule' && steps.sync.outputs.changed != 'true' && steps.sync.outputs.review != 'true'
+        id: recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/policy-issues.mjs --pending
       - name: Test code and validated policy
         id: test
-        if: github.event_name != 'schedule' || steps.sync.outputs.changed == 'true'
+        if: github.event_name != 'schedule' || steps.sync.outputs.changed == 'true' || steps.recovery.outputs.pending == 'true'
         run: |
           npm test
           npx --no-install playwright test --workers=2 --reporter=list
@@ -111,3 +121,27 @@ jobs:
         run: |
           echo "::error::일부 공시를 확인할 수 없어 해당 항목의 기존 값을 유지했습니다. 실행 요약을 확인하세요."
           exit 1
+
+  alert:
+    needs: [build, save, deploy, review]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or resolve the policy alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED_SECTIONS: ${{ needs.build.outputs.sections }}
+          BUILD: ${{ needs.build.result }}
+          REVIEW: ${{ needs.review.result }}
+          SAVE: ${{ needs.save.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+        run: node scripts/policy-issues.mjs

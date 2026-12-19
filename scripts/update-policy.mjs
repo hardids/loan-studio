@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { readCredit } from "./credit.mjs";
+import { compareRules, snapshot } from "../src/policyHistory.ts";
 import { guidancePage, supervisors, lawPdf } from "../src/creditSources.ts";
 import {
   zoneSource,
@@ -144,6 +145,7 @@ export async function checkPolicy(
   const next = { ...previous };
   const notes = ["## 공시 대조 결과 · " + today + " (한국 시간)"];
   const errors = [];
+  const failedSections = [];
   const [zones, stress, credit] = await Promise.allSettled([
     (async () => {
       const parsed = parseZones(await get(zoneSource));
@@ -195,13 +197,14 @@ export async function checkPolicy(
       return creditSummary(data);
     })(),
   ]);
-  for (const [name, result] of [
-    ["규제지역", zones],
-    ["스트레스 DSR", stress],
-    ["주택구입 대출 기준", credit],
+  for (const [key, name, result] of [
+    ["zones", "규제지역", zones],
+    ["stress", "스트레스 DSR", stress],
+    ["credit", "주택구입 대출 기준", credit],
   ]) {
     if (result.status === "fulfilled") notes.push("- " + result.value);
     else {
+      failedSections.push(key);
       const reason = (result.reason?.message || "검증 실패")
         .replace(/[^\p{L}\p{N} .·()\-]/gu, "")
         .slice(0, 150);
@@ -211,11 +214,46 @@ export async function checkPolicy(
       );
     }
   }
+  const changes = compareRules(previous, next);
+  if (changes.length) {
+    const entry = {
+      at: new Date(now).toISOString(),
+      before: snapshot(previous),
+      after: snapshot(next),
+    };
+    next.history = {
+      ...previous.history,
+      entries: [entry, ...previous.history.entries],
+    };
+    notes.push(
+      "### 직전 기준과 달라진 항목",
+      ...changes.map(
+        (row) =>
+          "- " +
+          row.group +
+          " · " +
+          row.label +
+          " · " +
+          row.before +
+          " → " +
+          row.after +
+          " (" +
+          row.delta +
+          ")",
+      ),
+    );
+  }
   const changed = !isDeepStrictEqual(previous, next);
-  notes.push(
-    changed ? "검증한 데이터 또는 확인일 변경 있음" : "데이터 변경 없음",
-  );
-  return { next, changed, errors, summary: notes.join("\n") + "\n" };
+  if (!changes.length)
+    notes.push(changed ? "확인 시각 또는 출처만 갱신" : "데이터 변경 없음");
+  return {
+    next,
+    changed,
+    changes,
+    errors,
+    failedSections,
+    summary: notes.join("\n") + "\n",
+  };
 }
 
 async function main() {
@@ -239,7 +277,13 @@ async function main() {
   if (process.env.GITHUB_OUTPUT)
     await appendFile(
       process.env.GITHUB_OUTPUT,
-      "changed=" + changed + "\nreview=" + Boolean(errors.length) + "\n",
+      "changed=" +
+        changed +
+        "\nreview=" +
+        Boolean(errors.length) +
+        "\nsections=" +
+        result.failedSections.join(",") +
+        "\n",
     );
   // Actions reports partial failures after the independently verified section is published.
   if (

@@ -1,4 +1,5 @@
 import { Housing } from "./Housing";
+import { HistoryPanel } from "./HistoryPanel";
 import { homeExample, type Mortgage } from "./mortgage";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -15,6 +16,7 @@ import {
   MAX_MONTHS,
 } from "./loan";
 import "./style.css";
+import "./history.css";
 
 function Budget({ apply }: { apply: (s: Loan) => void }) {
   const [payment, setPayment] = useState(1000000),
@@ -184,6 +186,12 @@ function App() {
               순으로 처리합니다. 새 상환 일정은 다음 회차부터 적용됩니다.
             </p>
           </section>
+        )}
+        {page === "home" && (
+          <HistoryPanel
+            home={homes[active]}
+            plan={b ? active + "안" : "내 조건"}
+          />
         )}
         {page !== "budget" && b && (
           <div className="caseTabs" aria-label="수정할 조건">

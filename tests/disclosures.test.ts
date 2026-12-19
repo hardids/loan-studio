@@ -124,6 +124,7 @@ test("same live lists and rounded product rates produce no daily commit", async 
     get: sources(),
   });
   assert.ok(refresh.changed);
+  assert.deepEqual(refresh.next.history, notice.history);
   assert.equal(
     refresh.next.stress.checkedAt,
     new Date(now + 7 * 86400_000).toISOString(),
@@ -143,6 +144,28 @@ test("a new designation or release changes the matching district only", async ()
   });
   assert.deepEqual(result.errors, []);
   assert.ok(result.changed);
+  assert.equal(result.next.history.entries.length, 1);
+  const [entry] = result.next.history.entries;
+  assert.deepEqual(entry.before.zones, notice.zones);
+  assert.deepEqual(entry.after.zones, result.next.zones);
+  assert.equal("history" in entry.before, false);
+  assert.match(result.summary, /신규 지정/);
+  const repeated = await checkPolicy(result.next, {
+    now: now + 10000,
+    get: sources({ [zoneSource]: html }),
+    record: true,
+  });
+  assert.equal(repeated.next.history.entries.length, 1);
+  const reversed = await checkPolicy(repeated.next, {
+    now: now + 20000,
+    get: sources(),
+  });
+  assert.equal(reversed.next.history.entries.length, 2);
+  assert.deepEqual(reversed.next.history.entries[1], entry);
+  assert.deepEqual(
+    reversed.next.history.entries[0].before.zones.hot,
+    entry.after.zones.hot,
+  );
   const area = (sido: string, sigungu: string) =>
     resolveArea({ sido, sigungu, address: "주소" }, result.next.zones);
   assert.equal(area("경기도", "남양주시"), "hot");

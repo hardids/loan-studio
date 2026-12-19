@@ -1,0 +1,191 @@
+.policyHistory {
+  margin-bottom: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.policyHistory > summary {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  list-style: none;
+  color: var(--green);
+}
+.policyHistory > summary::-webkit-details-marker {
+  display: none;
+}
+.policyHistory > summary strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.policyHistory > summary span {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
+}
+.policyHistory[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.historyBody {
+  padding: 0 20px 18px;
+}
+.historyBody p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.historyChoice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 15px 0;
+  gap: 10px 24px;
+  border-top: 1px solid var(--line);
+}
+.historyChoice label {
+  font-weight: 600;
+  flex: 0 1 345px;
+  min-width: 0;
+}
+.historyChoice select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 5px;
+  padding: 8px;
+  background: white;
+  border: 1px solid #afc6b9;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.historyChoice p {
+  flex: 1 1 250px;
+}
+.historyImpact,
+.historyBody .historyNote {
+  padding: 14px 16px;
+  background: #edf6f0;
+  border-radius: 10px;
+  color: #234d38;
+}
+.historyImpact,
+.historyQuote,
+.historyLinks {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+}
+.historyImpact {
+  justify-content: space-between;
+}
+.historyImpact small,
+.historyTable small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.historyQuote b {
+  font-size: 17px;
+}
+.historyLinks {
+  font-size: 13px;
+  margin-top: 16px;
+}
+.historyLinks a {
+  color: var(--green);
+  text-underline-offset: 3px;
+}
+.historyTable {
+  margin-bottom: 10px;
+}
+.historyTable caption {
+  padding: 15px 0 6px;
+  text-align: left;
+  font-weight: 700;
+}
+.historyTable th,
+.historyTable td {
+  font-size: 14px;
+  padding: 10px 12px;
+  white-space: normal;
+}
+.historyTable th:first-child {
+  text-align: left;
+}
+.historyTable tbody th {
+  background: none;
+  font-weight: 600;
+}
+.historyTable td:last-child {
+  font-weight: 700;
+}
+.policyHistory .up {
+  color: #9c412b;
+}
+.policyHistory .down {
+  color: #28589b;
+}
+@media (max-width: 620px) {
+  .policyHistory > summary {
+    padding: 11px 14px;
+    grid-template-columns: auto 1fr auto;
+    gap: 1px 8px;
+  }
+  .policyHistory > summary span {
+    grid-column: 2;
+    text-align: left;
+  }
+  .policyHistory > summary svg:last-child {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .historyBody {
+    padding: 0 14px 14px;
+  }
+  .historyChoice label {
+    flex-basis: 100%;
+  }
+  .historyTable,
+  .historyTable caption,
+  .historyTable tbody {
+    display: block;
+  }
+  .historyTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .historyTable tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid var(--line);
+    padding: 12px 0;
+  }
+  .historyTable tbody th {
+    grid-column: 1/-1;
+    margin-bottom: 8px;
+  }
+  .historyTable td,
+  .historyTable tbody th {
+    border: none;
+    padding: 0 5px 0 0;
+    text-align: left;
+  }
+  .historyTable td::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+  }
+}
