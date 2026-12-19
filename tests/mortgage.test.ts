@@ -41,8 +41,7 @@ test("existing debt and underwriting stress reduce DSR capacity, actual loan use
   const fixed = mortgage(dsrLimited).result!;
   const variable = mortgage({
     ...dsrLimited,
-    floating: true,
-    stress: 3,
+    rateType: "variable",
   }).result!;
   assert.equal(mortgage({ ...homeExample, sector: "other" }).result?.dsr, 50);
   assert.ok(variable.amount < fixed.amount);
@@ -54,7 +53,10 @@ test("existing debt and underwriting stress reduce DSR capacity, actual loan use
       ?.amount,
     0,
   );
-  assert.equal(mortgage({ ...homeExample, floating: true }).result, null);
+  assert.equal(
+    mortgage({ ...homeExample, rateType: "variable" }).result?.stress,
+    3,
+  );
   assert.equal(mortgage({ ...homeExample, years: 31 }).result, null);
   assert.ok(mortgage({ ...homeExample, area: "local", years: 31 }).result);
   assert.equal(mortgage({ ...homeExample, income: NaN }).result, null);
@@ -125,7 +127,7 @@ test("DTI excludes non-mortgage principal and the DSR stress premium", () => {
   assert.equal(r.dtiDebt, 7.2e6);
   assert.equal(r.monthlyBudget, 1e6);
   assert.equal(r.dtiBudget, 1.4e6);
-  const stressed = mortgage({ ...s, floating: true, stress: 3 }).result!;
+  const stressed = mortgage({ ...s, rateType: "variable" }).result!;
   assert.equal(stressed.dtiMax, r.dtiMax);
   assert.ok(stressed.dsrMax < r.dsrMax);
   assert.equal(

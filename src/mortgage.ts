@@ -1,5 +1,6 @@
 import type { HousingAddress } from "./address";
 import { budgetPrincipal, initial, LIMIT, schedule } from "./loan.ts";
+import { stressFor, type RateType } from "./stress.ts";
 export const areas = {
   metro: "수도권 비규제지역",
   hot: "투기과열지구",
@@ -21,8 +22,9 @@ export type Mortgage = {
   otherInterest: number | null;
   rate: number;
   years: number;
-  stress: number | null;
-  floating: boolean;
+  rateType: RateType;
+  periodYears: number;
+  stressOverride: number | null;
 };
 export const homeExample: Mortgage = {
   sector: "bank",
@@ -37,9 +39,32 @@ export const homeExample: Mortgage = {
   otherInterest: null,
   rate: 4,
   years: 30,
-  stress: null,
-  floating: false,
+  rateType: "fixed",
+  periodYears: 5,
+  stressOverride: null,
 };
+// A bank quote belongs to one product and property. Never carry it over
+// when switching address, duration or rate conditions, including in A/B.
+export function updateMortgage(
+  s: Mortgage,
+  patch: Partial<Mortgage>,
+): Mortgage {
+  const next = { ...s, ...patch };
+  if (
+    [
+      "address",
+      "area",
+      "apartment",
+      "sector",
+      "rateType",
+      "periodYears",
+      "years",
+      "rate",
+    ].some((key) => Object.hasOwn(patch, key))
+  )
+    next.stressOverride = null;
+  return next;
+}
 // 은행업감독규정 별표 6 제3장. 투기과열지구는 비아파트 주택도 적용.
 export function dtiLimit(s: Mortgage) {
   if (s.area === "local" || (!s.apartment && s.area !== "hot")) return null;
@@ -79,11 +104,18 @@ export function mortgage(s: Mortgage) {
       ? "1~50년 중 입력해 주세요."
       : "수도권·규제지역은 1~30년으로 입력해 주세요.";
   if (!range(s.rate, 0, 100)) errors.rate = "0~100% 사이로 입력해 주세요.";
-  const stress = s.floating ? s.stress : 0;
-  if (stress === null || !range(stress, 0, 100 - s.rate))
-    errors.stress = "은행에서 확인한 최종 가산폭을 입력해 주세요.";
-  if (Object.keys(errors).length || stress === null || otherInterest === null)
+  const pricing = stressFor(s);
+  if (!pricing && !errors.area && !errors.years)
+    errors.periodYears = "0년보다 길고 상환 기간 이내인 값을 입력해 주세요.";
+  if (pricing && !errors.rate && !range(pricing.applied, 0, 100 - s.rate)) {
+    if (pricing.manual)
+      errors.stressOverride =
+        "0%p 이상, 약정금리와 합해 100% 이내로 입력해 주세요.";
+    else errors.rate = "가산금리를 포함한 심사금리가 100%를 넘습니다.";
+  }
+  if (Object.keys(errors).length || !pricing || otherInterest === null)
     return { errors, result: null };
+  const stress = pricing.applied;
   const regulated = s.area === "hot" || s.area === "regulated";
   const ltv = s.first ? (local ? 80 : 70) : regulated ? 40 : 70;
   const propertyCap = local
@@ -102,26 +134,36 @@ export function mortgage(s: Mortgage) {
   const dtiBudget =
     dti === null ? null : monthlyCapacity(s.income, dti, dtiDebt);
   // Stress applies only to DSR. DTI uses the contract rate.
-  const assessedRate = Number((s.rate + stress).toFixed(10));
+  const assessedRate = pricing.assessedRate;
   const dsrMax = budgetPrincipal(monthlyBudget, assessedRate, s.years * 12);
+  const dsrBeforeStress =
+    stress === 0
+      ? dsrMax
+      : budgetPrincipal(monthlyBudget, s.rate, s.years * 12);
   const dtiMax =
     dtiBudget === null
       ? null
       : budgetPrincipal(dtiBudget, s.rate, s.years * 12);
   const ltvMax = Math.floor((collateral * ltv) / 100);
-  const limits = [
-    { label: "담보 기준 (LTV)", amount: ltvMax },
-    { label: "소득 기준 (DSR)", amount: dsrMax },
-  ];
+  const collateralLimit = { label: "담보 기준 (LTV)", amount: ltvMax };
+  const otherLimits = [];
   if (dtiMax !== null)
-    limits.push({ label: "소득 기준 (DTI)", amount: dtiMax });
+    otherLimits.push({ label: "소득 기준 (DTI)", amount: dtiMax });
   if (propertyCap !== null)
-    limits.push({
+    otherLimits.push({
       label: local ? "생애최초 우대 상한" : "주택 시가별 상한",
       amount: propertyCap,
     });
-  if (s.price < ltvMax) limits.push({ label: "매매대금", amount: s.price });
-  const amount = Math.min(...limits.map((l) => l.amount));
+  if (s.price < ltvMax)
+    otherLimits.push({ label: "매매대금", amount: s.price });
+  const nonDsrLimit = Math.min(ltvMax, ...otherLimits.map((l) => l.amount));
+  const limits = [
+    collateralLimit,
+    { label: "소득 기준 (DSR)", amount: dsrMax },
+    ...otherLimits,
+  ];
+  const amount = Math.min(dsrMax, nonDsrLimit);
+  const stressReduction = Math.min(dsrBeforeStress, nonDsrLimit) - amount;
   const loan = { ...initial, amount, rate: s.rate, months: s.years * 12 };
   const monthly = schedule(loan)[0]?.regular ?? 0;
   const assessedMonthly =
@@ -140,6 +182,9 @@ export function mortgage(s: Mortgage) {
       ltv,
       ltvMax,
       dsrMax,
+      dsrBeforeStress,
+      stressReduction,
+      pricing,
       propertyCap,
       limits,
       amount,

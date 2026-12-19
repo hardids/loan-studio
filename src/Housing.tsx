@@ -9,7 +9,21 @@ import {
   numeric,
   optionalNumeric,
 } from "./CompareTable";
-import { areas, dtiLimit, mortgage, type Mortgage } from "./mortgage";
+import {
+  areas,
+  dtiLimit,
+  mortgage,
+  updateMortgage,
+  type Mortgage,
+} from "./mortgage";
+import { StressRate } from "./StressRate";
+import {
+  rateTypes,
+  rateDescription,
+  stressPolicy,
+  withinStressWindow,
+  type RateType,
+} from "./stress";
 import { korean, won, type Loan } from "./loan";
 
 export function Housing({
@@ -26,7 +40,7 @@ export function Housing({
   apply: (a: Loan, b?: Loan) => void;
 }) {
   const s = homes[active],
-    set = (patch: Partial<Mortgage>) => update({ ...s, ...patch });
+    set = (patch: Partial<Mortgage>) => update(updateMortgage(s, patch));
   const a = mortgage(homes.A),
     b = comparing ? mortgage(homes.B) : null;
   const { errors, result: r } = active === "B" && b ? b : a;
@@ -180,25 +194,21 @@ export function Housing({
           <label className="field">
             금리 유형
             <select
-              value={s.floating ? "adjusted" : "fixed"}
-              onChange={(e) => set({ floating: e.target.value === "adjusted" })}
+              value={s.rateType}
+              onChange={(e) => set({ rateType: e.target.value as RateType })}
             >
-              <option value="fixed">전 기간 고정금리</option>
-              <option value="adjusted">변동·혼합·주기형</option>
+              {Object.entries(rateTypes).map(([type, label]) => (
+                <option key={type} value={type}>
+                  {label}
+                </option>
+              ))}
             </select>
           </label>
         </div>
-        {s.floating && (
-          <Field
-            label="금융사 확인 스트레스 가산금리"
-            unit="%p"
-            value={s.stress ?? NaN}
-            onChange={(stress) => set({ stress })}
-            error={errors.stress}
-          />
-        )}
+        <StressRate s={s} set={set} errors={errors} />
         <a className="homeJump" href="#home-limit">
-          한도 결과 보기
+          <span>{r ? "예상 한도" : "입력 확인"}</span>
+          <b>{r ? korean(r.amount) : "확인할 항목 보기"} ↑</b>
         </a>
       </section>
       <div className="homeOutput">
@@ -220,6 +230,26 @@ export function Housing({
                   .join(" · ")}
                 에서 한도가 결정됩니다.
               </p>
+              {s.rateType !== "fixed" && (
+                <p className="stressImpact">
+                  {r.pricing.manual ? "직접 입력" : "스트레스 DSR"} +{r.stress}
+                  %p · 심사 연 {r.assessedRate}%
+                  {r.stress > 0 && (
+                    <>
+                      <br />
+                      {r.stressReduction > 0
+                        ? `가산 전보다 최종 한도 ${korean(r.stressReduction)} 감소`
+                        : "금리를 가산해도 최종 한도는 같습니다."}
+                    </>
+                  )}
+                  {!r.pricing.manual && !withinStressWindow() && (
+                    <>
+                      <br />
+                      {stressPolicy.label} 기준 추정 · 최신 공시 확인 필요
+                    </>
+                  )}
+                </p>
+              )}
               <dl className="summaryStats">
                 <div>
                   <dt>필요 자기자금</dt>
@@ -333,10 +363,22 @@ export function Housing({
             생애최초 우대를 선택하면 60%로 계산합니다.
           </p>
           <p>
-            DSR은 모든 대출의 연간 원리금을 인정 연소득으로 나눕니다.
-            변동·혼합·주기형은 DSR에만 금융사가 확인한 가산금리를 더하고, DTI와
-            월 납입액은 약정금리를 사용합니다. 기존 대출은 금융사 심사 기준 연간
-            금액을 입력하세요.
+            DSR은 모든 대출의 연간 원리금을 인정 연소득으로 나눕니다. 스트레스
+            금리는 신규 주담대의 DSR 심사에만 더합니다. DTI와 월 납입액은
+            약정금리를 사용합니다. 기존 대출은 금융사 심사 기준 연간 금액을
+            입력하세요.
+          </p>
+          <p>
+            {stressPolicy.label} 일반 주담대 기준으로 수도권·규제지역은 3단계,
+            지방 비규제지역은 2단계입니다. 변동형은 해당 지역 가산폭의 100%를
+            적용합니다. 혼합형과 주기형은 고정 기간 또는 변경 주기가 5년
+            미만이면 100%, 5년 이상이면 전체 만기 대비 30%·50%·70% 구간에 따라
+            가산폭이 줄어듭니다. 만기까지 고정되면 가산하지 않습니다.
+          </p>
+          <p>
+            주소 검색 시 저장된 규제지역 목록과 금리표로 계산합니다. 공시가
+            바뀌거나 금융사 산정값이 다르면 ‘금융사 확인값 사용’에서 최종
+            가산금리를 직접 적용할 수 있습니다.
           </p>
           <p>
             DSR·DTI의 소액대출 등 예외는 자동으로 적용하지 않습니다.
@@ -345,6 +387,9 @@ export function Housing({
             있습니다.
           </p>
           <div className="sourceLinks">
+            <a href={stressPolicy.source} target="_blank" rel="noreferrer">
+              금융위 · 스트레스 DSR 지역별·금리 유형별 적용 비율 (표 1·2)
+            </a>
             <a
               href="https://www.korea.kr/multi/visualNewsView.do?newsId=148970085"
               target="_blank"
@@ -463,10 +508,15 @@ export function Housing({
                 numeric("상환 기간", homes.A.years, homes.B.years, "년"),
                 category(
                   "금리 유형",
-                  homes.A.floating ? "변동·혼합·주기형" : "전 기간 고정",
-                  homes.B.floating ? "변동·혼합·주기형" : "전 기간 고정",
+                  rateDescription(homes.A),
+                  rateDescription(homes.B),
                 ),
                 numeric("약정 연 금리", homes.A.rate, homes.B.rate, "%", "%p"),
+                category(
+                  "스트레스 DSR 적용",
+                  ar.pricing.manual ? "직접 입력" : "자동",
+                  br.pricing.manual ? "직접 입력" : "자동",
+                ),
                 numeric("스트레스 가산금리", ar.stress, br.stress, "%p"),
                 numeric(
                   "DSR 심사금리",
@@ -491,6 +541,11 @@ export function Housing({
                 ),
                 numeric("LTV 기준 한도", ar.ltvMax, br.ltvMax),
                 numeric("DSR 기준 한도", ar.dsrMax, br.dsrMax),
+                numeric(
+                  "가산 전 대비 최종 한도 감소액",
+                  ar.stressReduction,
+                  br.stressReduction,
+                ),
                 optionalNumeric("DTI 기준 한도", ar.dtiMax, br.dtiMax),
                 optionalNumeric(
                   "금액 상한",

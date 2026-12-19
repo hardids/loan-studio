@@ -1336,7 +1336,24 @@ button {
 }
 
 .homeJump {
-  display: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--green);
+  text-decoration: none;
+  word-break: keep-all;
+}
+.homeJump span {
+  flex: none;
+  color: var(--muted);
+}
+.homeJump b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-align: right;
 }
 @media (max-width: 700px) {
   .homeOutput {
@@ -1345,14 +1362,6 @@ button {
   .homeOutput > .homeSummary,
   .homeOutput > .emptyResult {
     grid-row: 1;
-  }
-  .homeJump {
-    display: block;
-    text-align: center;
-    font-weight: 650;
-    color: var(--green);
-    padding: 9px;
-    text-underline-offset: 3px;
   }
 }
 
@@ -1451,4 +1460,103 @@ button {
 }
 .purchaseRules p {
   margin: 6px 0;
+}
+.stressSettings,
+.stressBox {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.ratePeriod {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 5px;
+}
+.ratePeriod small {
+  grid-column: 1 / -1;
+}
+.periodChoices {
+  display: flex;
+  gap: 5px;
+  align-self: start;
+  margin-top: 25px;
+}
+.periodChoices button {
+  min-width: 44px;
+  min-height: 43px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.periodChoices [aria-pressed="true"] {
+  color: var(--green);
+  background: #edf7ef;
+  border-color: #86bba0;
+}
+.stressBox {
+  padding: 14px 15px 7px;
+  background: #f0f7f1;
+  border: 1px solid #c9dfcf;
+  border-radius: 10px;
+  gap: 9px;
+  word-break: keep-all;
+}
+.stressHead,
+.stressEquation,
+.stressFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  font-size: 14px;
+}
+.stressHead,
+.stressFoot {
+  justify-content: space-between;
+}
+.stressHead span {
+  font-size: 12px;
+  color: #145638;
+  font-weight: 650;
+}
+.stressEquation strong {
+  color: var(--green);
+  font-size: 17px;
+}
+.stressRule {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+}
+.stressFoot {
+  padding-top: 3px;
+  border-top: 1px solid #cee1d1;
+}
+.stressFoot a,
+.stressFoot button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  font-size: 12px;
+  color: #185538;
+  text-underline-offset: 3px;
+}
+.stressFoot button {
+  font-weight: 650;
+  text-decoration: underline;
+  padding: 0;
+}
+.stressBox .stressCaution {
+  color: #893911;
+}
+.homeSummary .stressImpact {
+  background: #ffffff12;
+  padding: 10px 12px;
+  border-radius: 8px;
+  line-height: 1.6;
+  font-size: 13px;
+  word-break: keep-all;
+  margin: 0 0 14px;
 }

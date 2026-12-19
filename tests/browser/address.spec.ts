@@ -1,5 +1,69 @@
 import { test, expect } from "@playwright/test";
 const sdk = "**/postcode/prod/postcode.v2.js";
+test("addresses and A/B case switches recalculate stress without carrying a bank override", async ({
+  page,
+}) => {
+  await page.route(sdk, (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `window.kakao={Postcode:class {
+      constructor(options){this.options=options}
+      embed(host){
+        for(const [sido,sigungu] of [["인천","연수구"],["부산","해운대구"],["경기","화성시"]]){
+          const button=document.createElement("button");
+          button.textContent=sigungu;
+          button.onclick=()=>this.options.oncomplete({sido,sigungu,address:sido+" "+sigungu+" 테스트로"});
+          host.append(button);
+        }
+      }
+    }}`,
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "주택 매매", exact: true }).click();
+  const choose = async (name: string) => {
+    await page
+      .getByRole("button", { name: /^(아파트 주소 검색|주소 다시 검색)$/ })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name, exact: true })
+      .click();
+  };
+  const eq = page.locator(".stressEquation");
+  const type = page.getByLabel("금리 유형");
+  await type.selectOption("periodic");
+  await choose("연수구");
+  await expect(eq).toContainText("+1.2%p");
+  await page.getByRole("button", { name: "비교안 추가" }).click();
+  await page.getByRole("button", { name: "금융사 확인값 사용" }).click();
+  await page.getByLabel("금융사 확인 스트레스 가산금리").fill("0.9");
+  await expect(eq).toContainText("+0.9%p");
+  await choose("해운대구");
+  await expect(page.getByLabel("금융사 확인 스트레스 가산금리")).toHaveCount(0);
+  await expect(eq).toContainText("+0.225%p");
+  await expect(eq).toContainText("심사 4.225%");
+  const row = page
+    .locator("#home-compare tr")
+    .filter({ hasText: "스트레스 가산금리" });
+  await expect(row.locator("td")).toHaveText(["1.2%p", "0.225%p", "−0.975%p"]);
+  await type.selectOption("mixed");
+  await expect(eq).toContainText("+0.45%p");
+  await type.selectOption("variable");
+  await expect(eq).toContainText("+0.75%p");
+  await page.getByRole("button", { name: "A안 수정" }).click();
+  await expect(eq).toContainText("+1.2%p");
+  await choose("화성시");
+  await expect(eq).toHaveCount(0);
+  await expect(page.locator(".homeSummary")).toHaveCount(0);
+  await page.getByLabel("주택 소재 지역").selectOption("local");
+  await expect(eq).toContainText("+0.225%p");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
 test("select, compare, isolate unknown districts and recover by manual selection", async ({
   page,
 }) => {
