@@ -172,6 +172,7 @@ test("a published change shares the calculator's table, source links and Korean 
   assert.deepEqual(await syncChanges(api, env, [entry]), [1]);
   const { body, title, assignees } = issues[0];
   assert.deepEqual(assignees, [{ login: "owner" }]);
+  assert.match(body, /^@owner /m);
   assert.match(title, /규제 변경.*9건.*2026.12.21 00:10/);
   for (const text of [
     "| 구분 | 항목 | 변경 전 | 변경 후 | 증감 |",
@@ -267,9 +268,22 @@ test("manual smoke test posts a marked example, verifies it and closes only the 
   );
   assert.match(issues[1].title, /^\[테스트\]/);
   assert.match(issues[1].body, /가상 예시/);
+  assert.match(issues[1].body, /^@owner /m);
   assert.match(issues[1].body, /40% \| 45% \| \+5%p/);
   assert.doesNotMatch(issues[1].body, /관련 공시|test-token/);
   assert.equal(requests.filter((r) => r.method === "PATCH").length, 1);
   issues[1].body += "edited";
   await assert.rejects(testNotification(api, manual), /테스트 이슈/);
+});
+
+test("only the repository owner is mentioned, even when assignment is unavailable", async () => {
+  const { api, issues, requests } = mockGitHub(true);
+  const change = revision();
+  change.after.zones.hot.push("가상시 | @unexpected");
+  await syncChanges(api, env, [change]);
+  assert.deepEqual(issues[0].body.match(/@[\w-]+/g), ["@owner"]);
+  assert.equal(
+    requests.filter((request) => request.method === "POST").length,
+    1,
+  );
 });

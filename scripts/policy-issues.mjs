@@ -69,17 +69,19 @@ export function runUrl(env) {
   );
 }
 
-export async function createAssigned(api, env, issue, note) {
+export async function createAssigned(api, env, issue, fallbackNote) {
   const owner = env.GITHUB_REPOSITORY.split("/")[0];
   const created = await api("POST", "", { ...issue, assignees: [owner] });
-  // GitHub may ignore an unavailable assignee. Mention only the repository owner.
+  // Change notices mention the owner in the body. Only failure alerts need a fallback.
   if (
+    fallbackNote &&
     !created.assignees?.some(
       (user) => user.login.toLowerCase() === owner.toLowerCase(),
     )
   )
     await api("POST", "/" + created.number + "/comments", {
-      body: "@" + owner + " " + note + " [실행 기록](" + runUrl(env) + ")",
+      body:
+        "@" + owner + " " + fallbackNote + " [실행 기록](" + runUrl(env) + ")",
     });
   return created;
 }

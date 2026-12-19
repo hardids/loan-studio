@@ -87,7 +87,7 @@ function notice(env, { marker, entry, rows }, test) {
     ")";
   const body = [
     marker,
-    details,
+    "@" + env.GITHUB_REPOSITORY.split("/")[0] + " " + details,
     "",
     "| 구분 | 항목 | 변경 전 | 변경 후 | 증감 |",
     "| --- | --- | ---: | ---: | ---: |",
@@ -108,12 +108,7 @@ export async function syncChanges(api, env, entries) {
   if (env.DEPLOY !== "success") return [];
   const numbers = [];
   for (const change of await missingChanges(api, entries)) {
-    const created = await createAssigned(
-      api,
-      env,
-      notice(env, change, false),
-      "주택대출 규제 변경 내역을 확인해 주세요.",
-    );
+    const created = await createAssigned(api, env, notice(env, change, false));
     numbers.push(created.number);
   }
   return numbers;
@@ -143,14 +138,7 @@ export async function testNotification(api, env) {
   const previous = (await botIssues(api, "all")).find((i) =>
     i.body?.startsWith(marker),
   );
-  const issue =
-    previous ??
-    (await createAssigned(
-      api,
-      env,
-      expected,
-      "가상 수치를 사용한 규제 변경 알림 테스트입니다.",
-    ));
+  const issue = previous ?? (await createAssigned(api, env, expected));
   const path = "/" + issue.number;
   const saved = await api("GET", path);
   if (
