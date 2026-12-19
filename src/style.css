@@ -593,6 +593,7 @@ small {
 }
 .yearRow {
   width: 100%;
+  scroll-margin-top: 12px;
   padding: 12px 0;
   border-top: 1px solid var(--line);
   font-size: 14px;
@@ -1079,8 +1080,52 @@ button {
 }
 .homeForm .krAmount,
 .homeForm .check + small,
-.homeForm .pair + small {
+.homeForm > .pair + small {
   margin-top: -10px;
+}
+.debtFields {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f7faf8;
+}
+.debtFields legend {
+  font-size: 14px;
+  font-weight: 650;
+  padding: 0 4px;
+}
+.debtFields .field > span:first-child {
+  font-size: 13px;
+  word-break: keep-all;
+}
+.debtFields > small {
+  display: block;
+  margin-top: 8px;
+  word-break: keep-all;
+}
+.interestField {
+  margin-top: 12px;
+}
+.ratioTable {
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+}
+.ratioTable caption {
+  text-align: left;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 4px 0 10px;
+}
+.ratioTable th:first-child {
+  text-align: left;
+}
+.ratioTable tbody th {
+  background: transparent;
+}
+.ratioTable td {
+  overflow-wrap: anywhere;
 }
 .homeForm .homeHint {
   margin: -6px 0 0;
@@ -1115,6 +1160,7 @@ button {
 }
 .limitDetails dt {
   font-size: 14px;
+  word-break: keep-all;
 }
 .limitDetails dt small {
   display: inline-block;
@@ -1124,6 +1170,9 @@ button {
 }
 .limitDetails dd {
   margin: 0;
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   text-align: right;
   font-weight: 700;
 }
@@ -1180,6 +1229,17 @@ button {
 @media (max-width: 700px) {
   .housingLayout {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .debtFields .pair,
+  .productFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .limitDetails dt {
+    max-width: 42%;
+  }
+  .limitDetails dt small {
+    display: block;
+    margin-left: 0;
   }
   .homeForm {
     gap: 15px;
@@ -1301,6 +1361,7 @@ button {
   gap: 8px;
 }
 .addressField > label,
+.addressTitle,
 .purchaseRules > b {
   font-size: 15px;
   font-weight: 650;

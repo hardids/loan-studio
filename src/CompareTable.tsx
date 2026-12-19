@@ -19,6 +19,18 @@ export function numeric(
 export function category(label: string, a: string, b: string): CompareRow {
   return { label, a, b, delta: a === b ? "동일" : "조건 변경" };
 }
+export function optionalNumeric(
+  label: string,
+  a: number | null,
+  b: number | null,
+  unit = "원",
+  deltaUnit = unit,
+  absent = "미적용",
+): CompareRow {
+  if (a !== null && b !== null) return numeric(label, a, b, unit, deltaUnit);
+  const value = (n: number | null) => (n === null ? absent : fmt(n) + unit);
+  return category(label, value(a), value(b));
+}
 export function CompareTable({ rows }: { rows: CompareRow[] }) {
   return (
     <table className="deltaTable">

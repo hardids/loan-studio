@@ -10,6 +10,8 @@ import {
   TrendingDown,
 } from "lucide-react";
 import {
+  canShorten,
+  evaluate,
   fmt,
   won,
   korean,
@@ -65,17 +67,14 @@ export function Summary({ s, rows }: { s: Loan; rows: Row[] }) {
   const share = Math.round((s.amount / sum.total) * 1000) / 10;
   const main = s.method === "bullet" ? first.interest : first.regular;
   const label = grace
-    ? "거치 중 첫 납입액"
+    ? "거치 중 첫 정기 납입액"
     : s.method === "bullet"
       ? "첫 달 이자"
       : s.method === "principal" || s.change || s.extra
         ? "첫 달 정기 납입액"
         : "예상 월 납입액";
-  const second = grace
-    ? rows[grace]
-    : s.method === "annuity"
-      ? undefined
-      : last;
+  const afterGrace = grace ? rows[grace] : undefined;
+  const showLast = (!grace && s.method !== "annuity") || last.extra > 0;
   return (
     <section className="summary" ref={summaryRef} aria-label="상환 요약">
       {editingBelow && (
@@ -99,10 +98,15 @@ export function Summary({ s, rows }: { s: Loan; rows: Row[] }) {
             {fmt(main)}
             <b>원</b>
           </div>
-          {second && (
+          {afterGrace && (
             <div className="secondaryPay">
-              {grace ? "거치 종료 후 첫 납입액" : "마지막 달 납입액"}{" "}
-              <b>{won(second.regular)}</b>
+              거치 종료 후 첫 정기 납입액 <b>{won(afterGrace.regular)}</b>
+            </div>
+          )}
+          {showLast && (
+            <div className="secondaryPay">
+              마지막 달 납입액{last.extra > 0 && ` (${last.month}회차)`}{" "}
+              <b>{won(last.total)}</b>
             </div>
           )}
         </div>
@@ -137,8 +141,10 @@ function Events({ s, rows }: { s: Loan; rows: Row[] }) {
     c = s.change;
   const base = x ? schedule({ ...s, extra: undefined }) : [];
   const savings = x ? totals(base).interest - total.interest : 0;
-  const rateBase = c ? schedule({ ...s, change: undefined }) : [];
-  const rateDiff = c ? total.interest - totals(rateBase).interest : 0;
+  const rateBase = c ? evaluate({ ...s, change: undefined }) : null;
+  const rateDiff = rateBase?.rows.length
+    ? total.interest - totals(rateBase.rows).interest
+    : null;
   const changeRow = c ? rows[c.month - 1] : undefined;
   return (
     <>
@@ -178,10 +184,19 @@ function Events({ s, rows }: { s: Loan; rows: Row[] }) {
               <small>
                 {c.month > 1
                   ? "직전 회차 " + won(rows[c.month - 2].regular)
-                  : "첫 회차부터 변경 금리 적용"}{" "}
-                · 기존 금리 유지 시 대비 총이자 {won(Math.abs(rateDiff))}{" "}
-                {rateDiff > 0 ? "증가" : rateDiff < 0 ? "감소" : "차이"}
+                  : "첫 회차부터 변경 금리 적용"}
               </small>
+              {rateDiff === null ? (
+                <small className="error">
+                  기존 금리에서는 같은 중도상환 조건으로 총이자를 비교할 수
+                  없습니다. {rateBase?.errors.extraAmount}
+                </small>
+              ) : (
+                <small>
+                  기존 금리 유지 시 대비 총이자 {won(Math.abs(rateDiff))}{" "}
+                  {rateDiff > 0 ? "증가" : rateDiff < 0 ? "감소" : "차이"}
+                </small>
+              )}
             </>
           ) : (
             <p>이미 상환이 끝나 적용되지 않음</p>
@@ -203,7 +218,10 @@ function Chart({
   const id = useId();
   const count = rows.length,
     years = Math.ceil(count / 12);
-  const xx = (month: number) => 8 + (month / count) * 484;
+  const width = 500,
+    inset = 8,
+    plotWidth = width - 2 * inset;
+  const xx = (month: number) => inset + (month / count) * plotWidth;
   const yy = (balance: number) => 8 + 90 * (1 - balance / s.amount);
   const path =
     "M8,8 " +
@@ -233,19 +251,13 @@ function Chart({
               count +
               "회차에 0원으로 감소"
             }
-            viewBox="0 0 500 105"
+            viewBox={`0 0 ${width} 105`}
             preserveAspectRatio="none"
             onClick={(e) => {
               const b = e.currentTarget.getBoundingClientRect();
-              pick(
-                Math.max(
-                  1,
-                  Math.min(
-                    years,
-                    Math.ceil((((e.clientX - b.left) / b.width) * count) / 12),
-                  ),
-                ),
-              );
+              const x = ((e.clientX - b.left) / b.width) * width;
+              const month = Math.round(((x - inset) / plotWidth) * count);
+              pick(Math.max(1, Math.min(years, Math.ceil(month / 12))));
             }}
           >
             <defs>
@@ -346,9 +358,11 @@ export function Results({
   const max = Math.ceil(rows.length / 12);
   function pick(n: number) {
     setYear(n);
-    requestAnimationFrame(() =>
-      document.getElementById(id)?.scrollIntoView({ block: "nearest" }),
-    );
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`${id}-year-${n}`);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start" });
+    });
   }
   return (
     <>
@@ -366,6 +380,7 @@ export function Results({
             return (
               <div key={i}>
                 <button
+                  id={`${id}-year-${i + 1}`}
                   className="yearRow"
                   aria-expanded={year === i + 1}
                   onClick={() => setYear(year === i + 1 ? 0 : i + 1)}
@@ -457,21 +472,29 @@ export function Comparison({
   const uniform = [a, b].every(
     (s) => s.method === "annuity" && !s.extra && !s.change && !s.grace,
   );
-  const extra = (x: Loan["extra"]) =>
-    x
-      ? [
-          x.month + "회차",
-          x.full ? "전액" : won(x.amount),
-          x.feeMode === "rate" ? x.fee + "%" : won(x.fee),
-          x.shorten ? "기간 단축" : "만기 유지",
-        ].join(" · ")
-      : "없음";
+  const extra = (loan: Loan, rows: Row[]) => {
+    const x = loan.extra;
+    if (!x) return "없음";
+    const plan =
+      rows[x.month - 1].balance === 0
+        ? "완납"
+        : canShorten(loan) && x.shorten
+          ? "기간 단축"
+          : "만기 유지";
+    return [
+      x.month + "회차",
+      x.full ? "전액" : won(x.amount),
+      x.feeMode === "rate" ? x.fee + "%" : won(x.fee),
+      plan,
+    ].join(" · ");
+  };
   const change = (x: Loan["change"]) =>
     x ? x.month + "회차부터 " + x.rate + "%" : "없음";
   const data = [
     numeric("대출금", a.amount, b.amount),
     numeric("연 금리", a.rate, b.rate, "%", "%p"),
     numeric("전체 기간", a.months, b.months, "개월"),
+    numeric("실제 완납 회차", ar.length, br.length, "회"),
     numeric(
       "거치기간",
       a.method === "bullet" ? 0 : a.grace,
@@ -479,7 +502,7 @@ export function Comparison({
       "개월",
     ),
     category("상환방식", methods[a.method], methods[b.method]),
-    category("중도상환 조건", extra(a.extra), extra(b.extra)),
+    category("중도상환 조건", extra(a, ar), extra(b, br)),
     category("금리 변경 조건", change(a.change), change(b.change)),
     ...(a.change && b.change
       ? [numeric("변경 후 금리", a.change.rate, b.change.rate, "%", "%p")]

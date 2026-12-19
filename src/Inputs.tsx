@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, SlidersHorizontal, Plus, Minus } from "lucide-react";
 import {
+  canShorten,
   fmt,
   korean,
   methods,
@@ -227,6 +228,15 @@ export function Inputs({
   errors: Errors;
 }) {
   const [years, setYears] = useState(false);
+  const advanced = useRef<HTMLDetailsElement>(null);
+  const hasAdvancedError = Object.keys(errors).some(
+    (key) => !["amount", "months", "rate"].includes(key),
+  );
+  useLayoutEffect(() => {
+    // Reveal invalid fields without closing the panel as the user types.
+    if (hasAdvancedError && advanced.current) advanced.current.open = true;
+  }, [hasAdvancedError]);
+  const shortenAvailable = canShorten(s);
   const set = (patch: Partial<Loan>) => update({ ...s, ...patch });
   const x = s.extra,
     c = s.change;
@@ -285,14 +295,7 @@ export function Inputs({
         </div>
         <small>{descriptions[s.method]}</small>
       </div>
-      <details
-        className="advanced"
-        open={
-          Object.keys(errors).some(
-            (k) => !["amount", "months", "rate"].includes(k),
-          ) || undefined
-        }
-      >
+      <details className="advanced" ref={advanced}>
         <summary>
           <SlidersHorizontal size={16} />
           추가 조건 <span>거치 · 중도상환 · 금리 변경</span>
@@ -383,23 +386,19 @@ export function Inputs({
                 <label className="field">
                   상환 후 일정
                   <select
-                    value={
-                      s.method === "annuity" && x.month > s.grace && x.shorten
-                        ? "short"
-                        : "keep"
-                    }
+                    value={shortenAvailable && x.shorten ? "short" : "keep"}
                     onChange={(e) =>
                       setX({ shorten: e.target.value === "short" })
                     }
                   >
                     <option value="keep">만기 유지 · 납입액 조정</option>
-                    {s.method === "annuity" && x.month > s.grace && (
+                    {shortenAvailable && (
                       <option value="short">
                         월 납입액 유지 · 기간 줄이기
                       </option>
                     )}
                   </select>
-                  {(s.method !== "annuity" || x.month <= s.grace) && (
+                  {!shortenAvailable && (
                     <small>
                       이 조건은 기존 만기를 기준으로 남은 납입액을 조정합니다.
                     </small>

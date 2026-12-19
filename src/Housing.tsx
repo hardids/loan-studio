@@ -1,10 +1,15 @@
 import { AddressSearch } from "./AddressSearch";
-import { zoneSource } from "./address";
+import { zoneChecked, zoneSource } from "./address";
 import { House, Scale, Layers } from "lucide-react";
 import { Field } from "./Inputs";
 import { Heading } from "./Results";
-import { CompareTable, category, numeric } from "./CompareTable";
-import { areas, mortgage, type Mortgage } from "./mortgage";
+import {
+  CompareTable,
+  category,
+  numeric,
+  optionalNumeric,
+} from "./CompareTable";
+import { areas, dtiLimit, mortgage, type Mortgage } from "./mortgage";
 import { korean, won, type Loan } from "./loan";
 
 export function Housing({
@@ -26,15 +31,29 @@ export function Housing({
     b = comparing ? mortgage(homes.B) : null;
   const { errors, result: r } = active === "B" && b ? b : a;
   const canApply = !!a.result?.amount && (!comparing || !!b?.result?.amount);
+  const dti = dtiLimit(s);
   const moneyField = (
-    key: "price" | "income" | "debt" | "appraisal",
+    key:
+      | "price"
+      | "income"
+      | "mortgageDebt"
+      | "otherDebt"
+      | "otherInterest"
+      | "appraisal",
     label: string,
   ) => (
     <Field
       label={label}
       unit="만원"
       value={(s[key] ?? NaN) / 10000}
-      onChange={(v) => set({ [key]: Math.round(v * 10000) })}
+      onChange={(v) => {
+        const amount = Math.round(v * 10000);
+        set(
+          key === "otherDebt" && amount === 0
+            ? { otherDebt: 0, otherInterest: null }
+            : { [key]: amount },
+        );
+      }}
       error={errors[key]}
     />
   );
@@ -47,7 +66,21 @@ export function Housing({
           매매 조건{comparing ? " · " + active + "안" : ""}
         </Heading>
         <p className="homeHint">무주택 세대의 일반 주담대 · 원리금균등상환</p>
-        {moneyField("price", "주택 매매가")}
+        <div className="pair">
+          {moneyField("price", "주택 매매가")}
+          <label className="field">
+            주택 유형
+            <select
+              value={s.apartment ? "apartment" : "other"}
+              onChange={(e) =>
+                set({ apartment: e.target.value === "apartment" })
+              }
+            >
+              <option value="apartment">아파트</option>
+              <option value="other">기타 주택</option>
+            </select>
+          </label>
+        </div>
         <small className="krAmount">{korean(s.price)}</small>
         <label className="check">
           <input
@@ -81,8 +114,8 @@ export function Housing({
               <b>생애최초 우대와 함께 적용되는 조건</b>
               <p>
                 LTV 상한은 70%입니다. 주택 시가 15억 원 이하는 최대 6억 원, 15억
-                초과~25억 원 이하는 4억 원, 25억 원 초과는 2억 원이며 DSR 심사도
-                적용됩니다.
+                초과~25억 원 이하는 4억 원, 25억 원 초과는 2억 원입니다.
+                {dti !== null && " 생애최초 우대 DTI는 60%입니다."}
               </p>
               <p>
                 만기 최대 30년 · 대출 실행 후 6개월 이내 전입이 원칙입니다. 기존
@@ -97,13 +130,24 @@ export function Housing({
               </a>
             </div>
           )}
-        <div className="pair">
-          {moneyField("income", "인정 연소득")}
-          {moneyField("debt", "기존 대출 연간 원리금")}
-        </div>
-        <small>
-          기존 대출은 은행의 DSR 심사에 반영되는 연간 원금과 이자의 합계입니다.
-        </small>
+        {moneyField("income", "인정 연소득")}
+        <fieldset className="debtFields">
+          <legend>기존 대출</legend>
+          <div className="pair">
+            {moneyField("mortgageDebt", "주담대 연간 원리금")}
+            {moneyField("otherDebt", "기타 대출 연간 원리금")}
+          </div>
+          {s.otherDebt > 0 && dti !== null && (
+            <div className="interestField">
+              {moneyField("otherInterest", "기타 대출 중 연간 이자")}
+            </div>
+          )}
+          <small>
+            {dti === null
+              ? "DSR은 기존 주담대와 기타 대출의 원리금을 합산합니다."
+              : "주담대는 원리금 전액을 반영합니다. 기타 대출은 DSR에 원리금, DTI에 이자만 반영합니다."}
+          </small>
+        </fieldset>
         <div className="pair">
           <Field
             label="약정 연 금리"
@@ -120,7 +164,7 @@ export function Housing({
             error={errors.years}
           />
         </div>
-        <div className="pair">
+        <div className="pair productFields">
           <label className="field">
             금융권
             <select
@@ -200,18 +244,50 @@ export function Housing({
                   </div>
                 ))}
               </dl>
+              <table className="ratioTable">
+                <caption>예상 한도 기준 적용 비율</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">항목</th>
+                    <th scope="col">기준</th>
+                    <th scope="col">예상 비율</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">LTV</th>
+                    <td>{r.ltv}%</td>
+                    <td>
+                      {((r.amount / (s.appraisal ?? s.price)) * 100).toFixed(1)}
+                      %
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">DSR</th>
+                    <td>{r.dsr}%</td>
+                    <td>{r.usedDsr.toFixed(1)}%</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">DTI</th>
+                    <td>{r.dti === null ? "미적용" : r.dti + "%"}</td>
+                    <td>
+                      {r.usedDti === null ? "—" : r.usedDti.toFixed(1) + "%"}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
               <p>
-                담보평가액 {korean(s.appraisal ?? s.price)}에 LTV{" "}
-                <b>{r.ltv}%</b>를 적용했습니다.{" "}
-                {s.sector === "bank" ? "은행권" : "제2금융권"} DSR {r.dsr}%를
-                가정하면 기존 대출을 제외하고 월 <b>{won(r.monthlyBudget)}</b>
-                까지 상환할 수 있습니다.
-              </p>
-              <p>
-                예상 한도의 담보 대비 비율{" "}
-                {((r.amount / (s.appraisal ?? s.price)) * 100).toFixed(1)}% ·
-                심사금리 연 {r.assessedRate}% · 예상 DSR {r.usedDsr.toFixed(1)}%
-                · 실제 납입 계산은 연 {s.rate}%
+                {s.sector === "bank" ? "은행권" : "제2금융권"} DSR 심사금리 연{" "}
+                {r.assessedRate}% 기준으로 월 <b>{won(r.monthlyBudget)}</b>까지
+                상환할 수 있습니다.{" "}
+                {r.dtiBudget === null ? (
+                  "선택한 지역과 주택 유형에는 DTI 상한을 적용하지 않습니다."
+                ) : (
+                  <>
+                    DTI는 약정금리 연 {s.rate}% 기준으로 월{" "}
+                    <b>{won(r.dtiBudget)}</b>까지 가능합니다.
+                  </>
+                )}
               </p>
               <button
                 className="homeAction"
@@ -240,7 +316,7 @@ export function Housing({
         <details className="panel homeSources">
           <summary>계산 범위와 공식 근거</summary>
           <p>
-            2026년 11월 23일 국토부 지정 목록과 대조합니다. 서울 전역과 경기
+            {zoneChecked} 기준 국토부 지정 목록과 대조합니다. 서울 전역과 경기
             15개 지역에 투기과열지구 기준을 적용합니다. 지정·해제 후 경과규정은
             계약일·신청일에 따라 달라질 수 있습니다.
           </p>
@@ -250,12 +326,21 @@ export function Housing({
             취득세·중개보수는 별도입니다.
           </p>
           <p>
-            DSR은 면제 여부와 관계없이 선택한 금융권의 기준 비율을 적용한
-            자금계획용 추정입니다. 변동·혼합·주기형은 금융사에서 확인한 최종
-            가산폭으로 심사하며, 약정금리로 월 납입액을 계산합니다.
+            DTI는 신규·기존 주담대의 연간 원리금과 기타 대출의 연간 이자를
+            합산해 인정 연소득으로 나눕니다. 투기과열지구는 40%, 그 외
+            조정대상지역 아파트는 50%, 수도권 비규제지역 아파트는 60%를
+            적용합니다. 아파트에는 주상복합아파트도 포함됩니다. DTI 적용 대상 중
+            생애최초 우대를 선택하면 60%로 계산합니다.
           </p>
           <p>
-            DTI, 방공제·선순위채권, 정책대출, 서민·실수요자 별도 우대,
+            DSR은 모든 대출의 연간 원리금을 인정 연소득으로 나눕니다.
+            변동·혼합·주기형은 DSR에만 금융사가 확인한 가산금리를 더하고, DTI와
+            월 납입액은 약정금리를 사용합니다. 기존 대출은 금융사 심사 기준 연간
+            금액을 입력하세요.
+          </p>
+          <p>
+            DSR·DTI의 소액대출 등 예외는 자동으로 적용하지 않습니다.
+            방공제·선순위채권, 정책대출, 서민·실수요자 별도 우대,
             유주택자·경과규정과 은행별 심사에 따라 실제 한도가 달라질 수
             있습니다.
           </p>
@@ -296,7 +381,21 @@ export function Housing({
               target="_blank"
               rel="noreferrer"
             >
-              금융위 · 지역별 LTV·DSR 및 가격 상한
+              금융위 · 지역별 LTV·DSR·DTI 및 가격 상한
+            </a>
+            <a
+              href="https://www.law.go.kr/LSW/flDownload.do?flSeq=169824033#page=6"
+              target="_blank"
+              rel="noreferrer"
+            >
+              은행업감독규정 별표 6 · DTI 적용 대상 및 예외
+            </a>
+            <a
+              href="https://www.law.go.kr/LSW/flDownload.do?bylClsCd=200201&flSeq=168885429#page=8"
+              target="_blank"
+              rel="noreferrer"
+            >
+              국가법령정보센터 · DTI 산정 방식
             </a>
             <a
               href="https://www.fsc.go.kr/no010101/84824"
@@ -342,16 +441,35 @@ export function Housing({
                   : []),
                 category("소재 지역", areas[homes.A.area], areas[homes.B.area]),
                 category(
+                  "주택 유형",
+                  homes.A.apartment ? "아파트" : "기타 주택",
+                  homes.B.apartment ? "아파트" : "기타 주택",
+                ),
+                category(
                   "생애최초 우대",
                   homes.A.first ? "적용" : "미적용",
                   homes.B.first ? "적용" : "미적용",
                 ),
                 numeric("DSR 기준 비율", ar.dsr, br.dsr, "%", "%p"),
+                optionalNumeric("DTI 기준 비율", ar.dti, br.dti, "%", "%p"),
                 numeric("적용 LTV", ar.ltv, br.ltv, "%", "%p"),
                 numeric("인정 연소득", homes.A.income, homes.B.income),
-                numeric("기존 연간 원리금", homes.A.debt, homes.B.debt),
+                numeric("기존 연간 원리금 (DSR)", ar.dsrDebt, br.dsrDebt),
+                optionalNumeric(
+                  "기존 연간 부담액 (DTI)",
+                  ar.dtiDebt,
+                  br.dtiDebt,
+                ),
+                numeric("상환 기간", homes.A.years, homes.B.years, "년"),
+                category(
+                  "금리 유형",
+                  homes.A.floating ? "변동·혼합·주기형" : "전 기간 고정",
+                  homes.B.floating ? "변동·혼합·주기형" : "전 기간 고정",
+                ),
+                numeric("약정 연 금리", homes.A.rate, homes.B.rate, "%", "%p"),
+                numeric("스트레스 가산금리", ar.stress, br.stress, "%p"),
                 numeric(
-                  "심사금리",
+                  "DSR 심사금리",
                   ar.assessedRate,
                   br.assessedRate,
                   "%",
@@ -364,19 +482,24 @@ export function Housing({
                   "%",
                   "%p",
                 ),
+                optionalNumeric(
+                  "예상 DTI",
+                  ar.usedDti === null ? null : Number(ar.usedDti.toFixed(1)),
+                  br.usedDti === null ? null : Number(br.usedDti.toFixed(1)),
+                  "%",
+                  "%p",
+                ),
                 numeric("LTV 기준 한도", ar.ltvMax, br.ltvMax),
                 numeric("DSR 기준 한도", ar.dsrMax, br.dsrMax),
-                ar.propertyCap !== null && br.propertyCap !== null
-                  ? numeric("금액 상한", ar.propertyCap, br.propertyCap)
-                  : category(
-                      "금액 상한",
-                      ar.propertyCap === null
-                        ? "별도 상한 없음"
-                        : won(ar.propertyCap),
-                      br.propertyCap === null
-                        ? "별도 상한 없음"
-                        : won(br.propertyCap),
-                    ),
+                optionalNumeric("DTI 기준 한도", ar.dtiMax, br.dtiMax),
+                optionalNumeric(
+                  "금액 상한",
+                  ar.propertyCap,
+                  br.propertyCap,
+                  "원",
+                  "원",
+                  "별도 상한 없음",
+                ),
                 numeric("최종 예상 한도", ar.amount, br.amount),
                 numeric("필요 자기자금", ar.cash, br.cash),
                 numeric("월 납입액", ar.monthly, br.monthly),

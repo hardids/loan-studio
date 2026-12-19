@@ -1,7 +1,7 @@
 import type { Mortgage } from "./mortgage";
 export const zoneSource =
   "https://rt.molit.go.kr/pt/gis/gis.do?mobileAt=&srhThingSecd=E";
-export const zoneChecked = "2026.11.23";
+export const zoneChecked = "2026.12.19";
 export type PostcodeAddress = {
   address: string;
   sido: string;

@@ -21,6 +21,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Test desktop and mobile in Chrome
+        run: npx --no-install playwright test --workers=2 --reporter=list
+        env:
+          CHROME_CHANNEL: chrome
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

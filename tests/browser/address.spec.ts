@@ -27,9 +27,15 @@ test("select, compare, isolate unknown districts and recover by manual selection
     "수도권 비규제지역",
   );
   await expect(page.locator(".limitDetails")).toContainText("70%");
+  await expect(
+    page.locator(".ratioTable tr").filter({ hasText: "DTI" }),
+  ).toContainText("60%");
   await page.getByRole("button", { name: "A안 수정" }).click();
   await expect(page.locator(".addressLabel")).toContainText("영통구");
   await expect(page.locator(".limitDetails")).toContainText("40%");
+  await expect(
+    page.locator(".ratioTable tr").filter({ hasText: "DTI" }),
+  ).toContainText("40%");
   await choose("화성시");
   await expect(page.locator(".homeSummary")).toHaveCount(0);
   await page.getByLabel("주택 소재 지역").selectOption("hot");

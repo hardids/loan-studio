@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   initial,
+  canShorten,
   schedule,
   totals,
   budgetPrincipal,
@@ -24,6 +25,37 @@ test("interest-free schedule", () => {
   assert.equal(rows.length, 12);
   assert.ok(rows.every((r) => r.regular === 1000000 && r.interest === 0));
   assert.equal(rows.at(-1)?.balance, 0);
+});
+test("term reduction is only available for partial annuity repayment after grace", () => {
+  const s = { ...initial, extra: { ...extra, amount: 5000000, shorten: true } };
+  assert.ok(canShorten(s));
+  assert.equal(schedule(s).length, 10);
+  for (const changed of [
+    { ...s, method: "principal" as const },
+    { ...s, method: "bullet" as const },
+    { ...s, grace: extra.month },
+  ]) {
+    assert.equal(canShorten(changed), false);
+    assert.equal(schedule(changed).length, 12);
+  }
+  assert.equal(canShorten({ ...s, extra: { ...s.extra, full: true } }), false);
+});
+
+test("a prepayment valid after repricing can be infeasible at the original rate", () => {
+  const s = {
+    ...initial,
+    amount: 3e8,
+    months: 360,
+    rate: 2,
+    extra: { ...extra, month: 120, amount: 240000000 },
+  };
+  const higher = evaluate({ ...s, change: { month: 13, rate: 6 } });
+  assert.equal(higher.rows[119].extra, 240000000);
+  assert.equal(evaluate(s).rows.length, 0);
+  assert.match(evaluate(s).errors.extraAmount!, /219,192,442/);
+  assert.ok(
+    evaluate({ ...initial, amount: 2, rate: 0, extra }).errors.extraAmount,
+  );
 });
 test("bullet loan settles the principal and last interest together", () => {
   const rows = schedule({

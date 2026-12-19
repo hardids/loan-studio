@@ -156,6 +156,14 @@ function installment(balance: number, rate: number, months: number) {
   }
   return lo;
 }
+export function canShorten(s: Loan) {
+  return (
+    s.method === "annuity" &&
+    !!s.extra &&
+    !s.extra.full &&
+    s.extra.month > s.grace
+  );
+}
 export function schedule(s: Loan) {
   const rows: Row[] = [];
   let balance = s.amount,
@@ -192,7 +200,7 @@ export function schedule(s: Loan) {
       extra = x.full ? balance : Math.min(balance, x.amount);
       fee = x.feeMode === "rate" ? Math.round((extra * x.fee) / 100) : x.fee;
       balance -= extra;
-      if (balance && x.shorten && s.method === "annuity" && month > grace) {
+      if (balance && x.shorten && canShorten(s)) {
         let projected = balance,
           count = 0;
         while (projected > 0 && count < end - month) {
@@ -222,13 +230,12 @@ export function evaluate(s: Loan) {
   const rows = schedule(s);
   if (s.extra) {
     const row = rows[s.extra.month - 1];
-    if (row) {
-      const available = row.balance + row.extra;
-      if (!available || (!s.extra.full && s.extra.amount > available)) {
-        errors.extraAmount =
-          "이 회차의 정기 납입 후 상환 가능액은 " + won(available) + "입니다.";
-        return { errors, rows: [] as Row[] };
-      }
+    const available = row ? row.balance + row.extra : 0;
+    if (!available || (!s.extra.full && s.extra.amount > available)) {
+      errors.extraAmount = row
+        ? "이 회차의 정기 납입 후 상환 가능액은 " + won(available) + "입니다."
+        : "중도상환 회차 전에 이미 상환이 끝납니다.";
+      return { errors, rows: [] as Row[] };
     }
   }
   return { errors, rows };

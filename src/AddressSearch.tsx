@@ -97,7 +97,7 @@ function LookupDialog({
       onCancel={close}
     >
       <div className="lookupHead">
-        <h2 id="lookup-title">아파트 주소 검색</h2>
+        <h2 id="lookup-title">주택 주소 검색</h2>
         <button type="button" onClick={close} aria-label="주소 검색 닫기">
           <X size={20} />
         </button>
@@ -149,14 +149,20 @@ export function AddressSearch({
   const unresolved = home.address && !home.address.resolved;
   return (
     <div className="addressField">
-      <label>아파트 주소</label>
+      <span className="addressTitle">
+        {home.apartment ? "아파트 주소" : "주택 주소"}
+      </span>
       <button
         className="addressButton"
         type="button"
         onClick={() => setOpen(true)}
       >
         <Search size={18} />
-        {home.address ? "주소 다시 검색" : "아파트 주소 검색"}
+        {home.address
+          ? "주소 다시 검색"
+          : home.apartment
+            ? "아파트 주소 검색"
+            : "주택 주소 검색"}
       </button>
       {home.address && (
         <strong className="addressLabel">
