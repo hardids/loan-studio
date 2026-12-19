@@ -19,8 +19,10 @@ function Calculator({
 }) {
   const [state, setState] = useState(initial);
   const checkedAt = useRef(Date.now());
+  const retryStartup = useRef(initial === "stored");
   const refresh = useCallback(async () => {
     if (state === "pending" || state === "checking") return;
+    retryStartup.current = false;
     setState("checking");
     try {
       const next = await downloadPolicy(selected, 8000);
@@ -31,6 +33,13 @@ function Calculator({
       checkedAt.current = Date.now();
     }
   }, [selected, state]);
+
+  // A cold device can still be connecting when the startup deadline expires.
+  useEffect(() => {
+    if (!retryStartup.current || !navigator.onLine) return;
+    const timer = window.setTimeout(refresh, 4000);
+    return () => window.clearTimeout(timer);
+  }, [refresh]);
 
   useEffect(() => {
     function refreshAfterResume() {

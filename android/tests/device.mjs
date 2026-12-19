@@ -196,6 +196,14 @@ try {
     console.log(
       "PASS  updates never change an active loan, invalid or unavailable data keeps verified cache",
     );
+    await page.unroute(source);
+    await page.route(source, respond(next));
+    await expect(page.locator(".policyStatus")).toContainText("공시 자료 확인", {
+      timeout: 8000,
+    });
+    await expect(value).toHaveText(updated);
+    expect(errors).toEqual([]);
+    console.log("PASS  a failed startup check recovers without losing the result");
   } finally {
     await page.unrouteAll({ behavior: "wait" });
     await page.evaluate(

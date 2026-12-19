@@ -4,6 +4,9 @@
   --tabs: 68px;
   padding-bottom: var(--tabs);
 }
+#root footer {
+  display: none;
+}
 html {
   scroll-padding-bottom: 80px;
 }
