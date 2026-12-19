@@ -35,20 +35,53 @@ export function githubClient({ GITHUB_REPOSITORY, GH_TOKEN }, send = fetch) {
   };
 }
 
-export async function openAlert(api) {
+export async function botIssues(api, state) {
+  const issues = [];
   for (let page = 1; ; page++) {
     const list = await api(
       "GET",
-      "?state=open&creator=github-actions%5Bbot%5D&per_page=100&page=" + page,
+      "?state=" +
+        state +
+        "&creator=github-actions%5Bbot%5D&per_page=100&page=" +
+        page,
     );
-    const existing = list.find(
-      (item) =>
-        !item.pull_request &&
-        item.user?.login === "github-actions[bot]" &&
-        item.body?.startsWith(marker),
-    );
-    if (existing || list.length < 100) return existing;
+    issues.push(...list.filter(isBotIssue));
+    if (list.length < 100) return issues;
   }
+}
+
+export function isBotIssue(item) {
+  return !item.pull_request && item.user?.login === "github-actions[bot]";
+}
+
+export async function openAlert(api) {
+  return (await botIssues(api, "open")).find((item) =>
+    item.body?.startsWith(marker),
+  );
+}
+
+export function runUrl(env) {
+  return (
+    "https://github.com/" +
+    env.GITHUB_REPOSITORY +
+    "/actions/runs/" +
+    env.GITHUB_RUN_ID
+  );
+}
+
+export async function createAssigned(api, env, issue, note) {
+  const owner = env.GITHUB_REPOSITORY.split("/")[0];
+  const created = await api("POST", "", { ...issue, assignees: [owner] });
+  // GitHub may ignore an unavailable assignee. Mention only the repository owner.
+  if (
+    !created.assignees?.some(
+      (user) => user.login.toLowerCase() === owner.toLowerCase(),
+    )
+  )
+    await api("POST", "/" + created.number + "/comments", {
+      body: "@" + owner + " " + note + " [실행 기록](" + runUrl(env) + ")",
+    });
+  return created;
 }
 
 export function failureReasons(env) {
@@ -68,12 +101,7 @@ export function failureReasons(env) {
 export async function syncAlert(api, env) {
   const current = await openAlert(api);
   const reasons = failureReasons(env);
-  const owner = env.GITHUB_REPOSITORY.split("/")[0];
-  const url =
-    "https://github.com/" +
-    env.GITHUB_REPOSITORY +
-    "/actions/runs/" +
-    env.GITHUB_RUN_ID;
+  const url = runUrl(env);
   if (!reasons.length) {
     if (!current || env.DEPLOY !== "success") return "처리할 이슈 없음";
     await api("PATCH", "/" + current.number, {
@@ -105,36 +133,19 @@ export async function syncAlert(api, env) {
       await api("PATCH", "/" + current.number, { body });
     return "기존 이슈 갱신 · #" + current.number;
   }
-  const created = await api("POST", "", { title, body, assignees: [owner] });
-  // GitHub may ignore an unavailable assignee. Mention only the repository owner.
-  if (
-    !created.assignees?.some(
-      (user) => user.login.toLowerCase() === owner.toLowerCase(),
-    )
-  )
-    await api("POST", "/" + created.number + "/comments", {
-      body:
-        "@" +
-        owner +
-        " 자동 갱신 오류를 확인해 주세요. [실행 기록](" +
-        url +
-        ")",
-    });
+  const created = await createAssigned(
+    api,
+    env,
+    { title, body },
+    "자동 갱신 오류를 확인해 주세요.",
+  );
   return "오류 이슈 생성 · #" + created.number;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
-  const api = githubClient(env);
-  if (process.argv.includes("--pending")) {
-    await appendFile(
-      env.GITHUB_OUTPUT,
-      "pending=" + Boolean(await openAlert(api)) + "\n",
-    );
-  } else {
-    const message = await syncAlert(api, env);
-    console.log(message);
-    if (env.GITHUB_STEP_SUMMARY)
-      await appendFile(env.GITHUB_STEP_SUMMARY, message + "\n");
-  }
+  const message = await syncAlert(githubClient(env), env);
+  console.log(message);
+  if (env.GITHUB_STEP_SUMMARY)
+    await appendFile(env.GITHUB_STEP_SUMMARY, message + "\n");
 }

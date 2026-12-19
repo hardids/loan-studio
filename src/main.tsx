@@ -1,5 +1,5 @@
 import { Housing } from "./Housing";
-import { HistoryPanel } from "./HistoryPanel";
+import { HistoryPanel, historyRequested } from "./HistoryPanel";
 import { homeExample, type Mortgage } from "./mortgage";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -82,7 +82,9 @@ function Budget({ apply }: { apply: (s: Loan) => void }) {
   );
 }
 function App() {
-  const [page, setPage] = useState<"loan" | "budget" | "home">("loan"),
+  const [page, setPage] = useState<"loan" | "budget" | "home">(
+      historyRequested() ? "home" : "loan",
+    ),
     [a, setA] = useState<Loan>({ ...initial }),
     [b, setB] = useState<Loan | null>(null),
     [active, setActive] = useState<"A" | "B">("A"),

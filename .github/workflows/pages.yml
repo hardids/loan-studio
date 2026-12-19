@@ -11,6 +11,10 @@ on:
         description: "기준이 같아도 이번에 검증한 항목의 확인 시각을 기록합니다"
         type: boolean
         default: false
+      test_notification:
+        description: "가상 수치로 실제 테스트 이슈 1건을 만들고 검증 후 닫습니다"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,12 +48,12 @@ jobs:
         if: github.event_name != 'push'
         id: sync
         run: npm run policy:update -- --defer-review ${{ inputs.record_check && '--record' || '' }}
-      - name: Check whether a previous alert requires a fresh deployment
+      - name: Check for unresolved failures or undelivered changes
         if: github.event_name == 'schedule' && steps.sync.outputs.changed != 'true' && steps.sync.outputs.review != 'true'
         id: recovery
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/policy-issues.mjs --pending
+        run: node scripts/change-issues.mjs --pending
       - name: Test code and validated policy
         id: test
         if: github.event_name != 'schedule' || steps.sync.outputs.changed == 'true' || steps.recovery.outputs.pending == 'true'
@@ -80,6 +84,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+    outputs:
+      commit: ${{ steps.persist.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -87,6 +93,7 @@ jobs:
           name: policy
           path: ${{ runner.temp }}/verified
       - name: Commit verified policy to main
+        id: persist
         run: |
           cp "$RUNNER_TEMP/verified/policy.json" src/policy.json
           git config user.name "github-actions[bot]"
@@ -94,6 +101,7 @@ jobs:
           git add -- src/policy.json
           git commit -m "Refresh verified housing disclosures" -- src/policy.json
           git push origin HEAD:main
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: [build, save]
@@ -107,6 +115,8 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Publish tested Pages artifact
         id: deployment
@@ -135,6 +145,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The run SHA predates the bot's verified policy commit.
+          ref: ${{ needs.save.outputs.commit || github.sha }}
           persist-credentials: false
       - name: Open, update or resolve the policy alert
         env:
@@ -145,3 +157,17 @@ jobs:
           SAVE: ${{ needs.save.result }}
           DEPLOY: ${{ needs.deploy.result }}
         run: node scripts/policy-issues.mjs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        id: node
+        if: "!cancelled() && needs.deploy.result == 'success'"
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Notify the owner of published rule changes
+        if: "!cancelled() && needs.deploy.result == 'success' && steps.node.outcome == 'success'"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY: ${{ needs.deploy.result }}
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          TEST_NOTIFICATION: ${{ github.event_name == 'workflow_dispatch' && inputs.test_notification }}
+        run: node scripts/change-issues.mjs

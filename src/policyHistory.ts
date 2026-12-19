@@ -1,4 +1,11 @@
-import { premium } from "./policyRules.ts";
+import {
+  premium,
+  bankSource,
+  fscSource,
+  lastCheck,
+  zoneSource,
+} from "./policyRules.ts";
+import { guidancePage, lawPdf, supervisors } from "./creditSources.ts";
 import { korean } from "./loan.ts";
 import type { CreditRules } from "./credit.ts";
 import type { StressRules } from "./stress.ts";
@@ -18,6 +25,41 @@ export type Change = {
   delta: string;
   direction?: "up" | "down";
 };
+
+const recorded = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+export const stamp = (date: string) =>
+  lastCheck(date) + " " + recorded.format(new Date(date));
+
+export const historyHash = (at?: string) =>
+  "#policy-history" + (at ? "-" + at : "");
+
+export function revisionSources({ stress, credit }: Rules, rows: Change[]) {
+  const links: { name: string; url: string }[] = [];
+  const groups = rows.map((row) => row.group);
+  if (groups.includes("규제지역"))
+    links.push({ name: "국토부 지정 현황", url: zoneSource });
+  if (groups.some((name) => name.startsWith("스트레스")))
+    links.push(
+      { name: "금융위 스트레스 DSR", url: fscSource(stress.fscId) },
+      { name: "은행연합회 공시", url: bankSource },
+    );
+  if (
+    groups.some((name) => name !== "규제지역" && !name.startsWith("스트레스"))
+  )
+    links.push(
+      { name: "금융위 행정지도", url: guidancePage(credit.guidance.id) },
+      ...credit.laws.map((law, i) => ({
+        name: supervisors[i].name,
+        url: lawPdf(law.file),
+      })),
+    );
+  return links;
+}
 
 export function numericChange(
   group: string,

@@ -1,26 +1,23 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ChevronDown, History } from "lucide-react";
 import policy from "./policy.json" with { type: "json" };
 import type { Mortgage } from "./mortgage";
 import {
   compareRules,
+  historyHash,
   numericChange,
+  revisionSources,
+  stamp,
   type Change,
   type Revision,
 } from "./policyHistory";
 import { limitChange } from "./historyImpact";
-import { bankSource, fscSource, lastCheck, zoneSource } from "./policyRules";
-import { guidancePage, lawPdf, supervisors } from "./creditSources";
+import { fscSource, lastCheck } from "./policyRules";
 
 const history: Revision[] = policy.history.entries;
-const recorded = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-const stamp = (date: string) =>
-  lastCheck(date) + " " + recorded.format(new Date(date));
+export const historyRequested = () =>
+  location.hash === historyHash() ||
+  location.hash.startsWith(historyHash() + "-");
 
 // These are selected, sourced changes only. They are never used as full loan rules.
 const examples = [
@@ -59,48 +56,13 @@ const examples = [
 ];
 
 function Sources({ entry, rows }: { entry: Revision; rows: Change[] }) {
-  const { stress, credit } = entry.after;
-  const groups = rows.map((row) => row.group);
   return (
     <div className="historyLinks">
-      {groups.includes("규제지역") && (
-        <a href={zoneSource} target="_blank" rel="noreferrer">
-          국토부 지정 현황
+      {revisionSources(entry.after, rows).map(({ name, url }) => (
+        <a key={url} href={url} target="_blank" rel="noreferrer">
+          {name}
         </a>
-      )}
-      {groups.some((name) => name.startsWith("스트레스")) && (
-        <>
-          <a href={fscSource(stress.fscId)} target="_blank" rel="noreferrer">
-            금융위 스트레스 DSR
-          </a>
-          <a href={bankSource} target="_blank" rel="noreferrer">
-            은행연합회 공시
-          </a>
-        </>
-      )}
-      {groups.some(
-        (name) => name !== "규제지역" && !name.startsWith("스트레스"),
-      ) && (
-        <>
-          <a
-            href={guidancePage(credit.guidance.id)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            금융위 행정지도
-          </a>
-          {credit.laws.map((law, i) => (
-            <a
-              key={law.file}
-              href={lawPdf(law.file)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {supervisors[i].name}
-            </a>
-          ))}
-        </>
-      )}
+      ))}
     </div>
   );
 }
@@ -143,7 +105,12 @@ function Impact({
 }
 
 function HistoryBody({ home, plan }: { home: Mortgage; plan: string }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      history.findIndex((item) => historyHash(item.at) === location.hash),
+    ),
+  );
   const entry = history[index];
   const example = examples[index - history.length];
   const changes: Change[] = entry
@@ -243,9 +210,15 @@ function HistoryBody({ home, plan }: { home: Mortgage; plan: string }) {
 }
 
 export function HistoryPanel({ home, plan }: { home: Mortgage; plan: string }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(historyRequested);
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (historyRequested()) panel.current?.scrollIntoView();
+  }, []);
   return (
     <details
+      ref={panel}
+      open={open}
       className="policyHistory"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >

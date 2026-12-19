@@ -81,4 +81,14 @@ test("two saved revisions show the earlier values and live A/B impact at the sam
   await expect(box).toContainText("−1억 원");
   await expect(box).toContainText("+0.5%p");
   await fits(page);
+
+  // A link in an older GitHub issue opens that revision even after a newer one arrives.
+  await page.goto("about:blank");
+  await page.goto("/#policy-history-2026-12-20T10:00:00Z");
+  await expect(box.locator("summary")).toBeInViewport();
+  await expect(box.getByRole("combobox")).toHaveValue("1");
+  await expect(box.locator(".historyTable")).toBeVisible();
+  await expect(box).toContainText("−1억 원");
+  await box.locator("summary").click();
+  await expect(box.locator(".historyTable")).not.toBeVisible();
 });
